@@ -1,0 +1,52 @@
+<view class="container">
+  <view class="logo">
+    <image src="/assets/images/logo.png" mode="aspectFit"></image>
+  </view>
+
+  <view class="form">
+    <view class="title">{{isLogin ? '登录' : '注册'}}</view>
+
+    <view class="input-group">
+      <input 
+        class="input" 
+        type="text" 
+        placeholder="请输入用户名" 
+        value="{{username}}"
+        bindinput="onInputUsername"
+      />
+    </view>
+
+    <view class="input-group">
+      <input 
+        class="input" 
+        type="password" 
+        placeholder="请输入密码" 
+        value="{{password}}"
+        bindinput="onInputPassword"
+      />
+    </view>
+
+    <view class="input-group" wx:if="{{!isLogin}}">
+      <input 
+        class="input" 
+        type="password" 
+        placeholder="请确认密码" 
+        value="{{confirmPassword}}"
+        bindinput="onInputConfirmPassword"
+      />
+    </view>
+
+    <button 
+      class="btn btn-primary" 
+      bindtap="onSubmit"
+      loading="{{loading}}"
+      disabled="{{loading}}"
+    >
+      {{isLogin ? '登录' : '注册'}}
+    </button>
+
+    <view class="switch-mode" bindtap="switchMode">
+      {{isLogin ? '没有账号？点击注册' : '已有账号？点击登录'}}
+    </view>
+  </view>
+</view> 

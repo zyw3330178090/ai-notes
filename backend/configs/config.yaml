@@ -1,0 +1,27 @@
+server:
+  port: 8080
+  mode: debug # debug or release
+
+database:
+  driver: mysql
+  host: localhost
+  port: 3306
+  username: root
+  password: 88888888 # 请使用你刚才设置的MySQL root密码
+  dbname: ainotes
+  charset: utf8mb4
+  parseTime: true
+  loc: Local
+  maxIdleConns: 10
+  maxOpenConns: 100
+
+jwt:
+  secret: your-secret-key
+  expire: 7200 # token过期时间（秒）
+
+ai:
+  openai:
+    apiKey: your-openai-api-key
+    model: gpt-3.5-turbo
+    maxTokens: 2000
+    temperature: 0.7 
