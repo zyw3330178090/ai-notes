@@ -1,2 +1,94 @@
 <!--pages/index/index.wxml-->
-<text>pages/index/index.wxml</text>
+<view class="container">
+  <!-- 搜索栏 -->
+  <view class="search-bar">
+    <view class="search-input-wrapper">
+      <input 
+        class="search-input" 
+        placeholder="搜索笔记..." 
+        value="{{searchKeyword}}"
+        bindinput="onSearchInput"
+        bindconfirm="onSearch"
+      />
+      <view class="search-icon">🔍</view>
+    </view>
+    <view class="search-btn" bindtap="onSearch">搜索</view>
+  </view>
+
+  <!-- 分类筛选 -->
+  <view class="category-filter">
+    <scroll-view scroll-x="true" class="category-scroll">
+      <view class="category-list">
+        <view 
+          class="category-item {{selectedCategory === '' ? 'active' : ''}}" 
+          bindtap="onCategorySelect" 
+          data-category=""
+        >
+          全部
+        </view>
+        <view 
+          wx:for="{{categories}}" 
+          wx:key="index"
+          class="category-item {{selectedCategory === item ? 'active' : ''}}" 
+          bindtap="onCategorySelect" 
+          data-category="{{item}}"
+        >
+          {{item}}
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 笔记列表 -->
+  <view class="notes-container">
+    <view wx:if="{{notes.length === 0 && !loading}}" class="empty-state">
+      <view class="empty-icon">📝</view>
+      <view class="empty-text">还没有笔记，点击下方按钮创建第一篇笔记吧！</view>
+    </view>
+    
+    <view wx:else class="notes-list">
+      <view 
+        wx:for="{{notes}}" 
+        wx:key="id"
+        class="note-item"
+        bindtap="onNoteTap"
+        data-note="{{item}}"
+      >
+        <view class="note-header">
+          <view class="note-title">{{item.title}}</view>
+          <view class="note-actions">
+            <view class="action-btn edit-btn" catchtap="onEditNote" data-note="{{item}}">✏️</view>
+            <view class="action-btn delete-btn" catchtap="onDeleteNote" data-note="{{item}}">🗑️</view>
+          </view>
+        </view>
+        <view class="note-content">{{item.content}}</view>
+        <view class="note-footer">
+          <view class="note-category" wx:if="{{item.category}}">{{item.category}}</view>
+          <view class="note-tags" wx:if="{{item.tags}}">
+            <text wx:for="{{item.tags.split(',')}}" wx:key="index" class="tag">{{item}}</text>
+          </view>
+          <view class="note-time">{{item.updated_at}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 加载更多 -->
+    <view wx:if="{{hasMore && !loading}}" class="load-more" bindtap="loadMore">
+      加载更多
+    </view>
+    <view wx:if="{{!hasMore && notes.length > 0}}" class="no-more">
+      没有更多了
+    </view>
+  </view>
+
+  <!-- 加载状态 -->
+  <view wx:if="{{loading}}" class="loading">
+    <view class="loading-spinner"></view>
+    <text>加载中...</text>
+  </view>
+
+  <!-- 添加笔记按钮 -->
+  <view class="add-note-btn" bindtap="onAddNote">
+    <text class="add-icon">+</text>
+  </view>
+</view>

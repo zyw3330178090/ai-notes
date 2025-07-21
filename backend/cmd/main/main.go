@@ -7,6 +7,7 @@ import (
 	"ainotes/internal/api"
 	"ainotes/internal/config"
 	"ainotes/internal/model"
+	"ainotes/internal/service"
 	"ainotes/pkg/database"
 	"ainotes/pkg/middleware"
 
@@ -39,17 +40,8 @@ func main() {
 	}
 
 	// 自动迁移数据库表
-	if err := database.DB.AutoMigrate(&model.User{}); err != nil {
+	if err := database.DB.AutoMigrate(&model.User{}, &model.Note{}); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
-	}
-
-	// 查询用户
-	var user model.User
-	result := database.DB.Where("username = ?", "123").First(&user)
-	if result.Error != nil {
-		log.Printf("查询用户失败: %v", result.Error)
-	} else {
-		log.Printf("找到用户: ID=%d, 用户名=%s, 创建时间=%v", user.ID, user.Username, user.CreatedAt)
 	}
 
 	// 创建gin引擎
@@ -70,8 +62,12 @@ func main() {
 		c.Next()
 	})
 
+	// 创建服务实例
+	noteService := service.NewNoteService(database.DB)
+
 	// 创建API处理器
 	userHandler := api.NewUserHandler()
+	noteHandler := api.NewNoteHandler(noteService)
 
 	// 注册路由
 	v1 := r.Group("/api/v1")
@@ -84,7 +80,17 @@ func main() {
 		auth := v1.Group("/")
 		auth.Use(middleware.JWTAuth())
 		{
+			// 用户相关
 			auth.GET("/user/info", userHandler.GetUserInfo)
+
+			// 笔记相关
+			auth.POST("/notes", noteHandler.CreateNote)                           // 创建笔记
+			auth.GET("/notes", noteHandler.GetNotes)                              // 获取笔记列表
+			auth.GET("/notes/:id", noteHandler.GetNote)                           // 获取单个笔记
+			auth.PUT("/notes/:id", noteHandler.UpdateNote)                        // 更新笔记
+			auth.DELETE("/notes/:id", noteHandler.DeleteNote)                     // 删除笔记
+			auth.GET("/notes/search", noteHandler.SearchNotes)                    // 搜索笔记
+			auth.GET("/notes/category/:category", noteHandler.GetNotesByCategory) // 根据分类获取笔记
 		}
 	}
 

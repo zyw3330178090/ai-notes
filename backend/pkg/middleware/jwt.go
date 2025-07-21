@@ -66,3 +66,13 @@ func JWTAuth() gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// GetUserID 从上下文中获取用户ID
+func GetUserID(c *gin.Context) uint {
+	if userID, exists := c.Get("userID"); exists {
+		if id, ok := userID.(uint); ok {
+			return id
+		}
+	}
+	return 0
+}
