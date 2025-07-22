@@ -14,10 +14,10 @@ type AIHandler struct {
 	aiService *service.AIService
 }
 
-// NewAIHandler 创建AI处理器
-func NewAIHandler() *AIHandler {
+// NewAIHandler 创建AI处理器实例
+func NewAIHandler(aiService *service.AIService) *AIHandler {
 	return &AIHandler{
-		aiService: service.NewAIService(),
+		aiService: aiService,
 	}
 }
 

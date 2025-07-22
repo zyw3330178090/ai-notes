@@ -24,7 +24,7 @@ ai:
   aliyun:
     baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
     apiKey: sk-3524630cfbd643b6b76eb35c46090998
-    model: deepseek-r1
+    model: qwen-plus
     maxTokens: 2000
     temperature: 0.7
   openai:

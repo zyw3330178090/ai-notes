@@ -1,10 +1,8 @@
 package service
 
 import (
-	"errors"
-	"time"
-
 	"ainotes/internal/model"
+	"errors"
 
 	"gorm.io/gorm"
 )
@@ -21,42 +19,75 @@ func NewNoteService(db *gorm.DB) *NoteService {
 
 // CreateNoteRequest 创建笔记请求
 type CreateNoteRequest struct {
-	Title    string `json:"title" binding:"required"`
-	Content  string `json:"content"`
-	Category string `json:"category"`
-	Tags     string `json:"tags"`
+	Title      string `json:"title" binding:"required"`
+	Content    string `json:"content"`
+	CategoryID uint   `json:"category_id" binding:"required"`
 }
 
 // UpdateNoteRequest 更新笔记请求
 type UpdateNoteRequest struct {
-	Title    string `json:"title"`
-	Content  string `json:"content"`
-	Category string `json:"category"`
-	Tags     string `json:"tags"`
+	Title      string `json:"title"`
+	Content    string `json:"content"`
+	CategoryID uint   `json:"category_id"`
 }
 
 // CreateNote 创建笔记
 func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.Note, error) {
+	// 检查分类是否存在且属于该用户
+	var category model.Category
+	if err := s.db.Where("id = ? AND user_id = ?", req.CategoryID, userID).First(&category).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("分类不存在或无权限")
+		}
+		return nil, err
+	}
+
 	note := &model.Note{
-		UserID:   userID,
-		Title:    req.Title,
-		Content:  req.Content,
-		Category: req.Category,
-		Tags:     req.Tags,
+		UserID:     userID,
+		Title:      req.Title,
+		Content:    req.Content,
+		CategoryID: req.CategoryID,
 	}
 
 	if err := s.db.Create(note).Error; err != nil {
 		return nil, err
 	}
 
+	// 加载分类信息
+	s.db.Model(note).Association("Category").Find(&note.Category)
 	return note, nil
+}
+
+// GetNotes 获取笔记列表
+func (s *NoteService) GetNotes(userID uint, categoryID *uint, page, pageSize int) ([]model.Note, int64, error) {
+	var notes []model.Note
+	var total int64
+
+	query := s.db.Model(&model.Note{}).Where("user_id = ?", userID)
+
+	// 如果指定了分类，添加分类过滤
+	if categoryID != nil {
+		query = query.Where("category_id = ?", *categoryID)
+	}
+
+	// 获取总数
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// 分页查询
+	offset := (page - 1) * pageSize
+	if err := query.Preload("Category").Offset(offset).Limit(pageSize).Find(&notes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return notes, total, nil
 }
 
 // GetNoteByID 根据ID获取笔记
 func (s *NoteService) GetNoteByID(userID uint, noteID uint) (*model.Note, error) {
 	var note model.Note
-	err := s.db.Where("id = ? AND user_id = ? AND is_deleted = ?", noteID, userID, false).First(&note).Error
-	if err != nil {
+	if err := s.db.Preload("Category").Where("id = ? AND user_id = ?", noteID, userID).First(&note).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("笔记不存在")
 		}
@@ -65,67 +96,50 @@ func (s *NoteService) GetNoteByID(userID uint, noteID uint) (*model.Note, error)
 	return &note, nil
 }
 
-// GetNotesByUserID 获取用户的所有笔记
-func (s *NoteService) GetNotesByUserID(userID uint, page, pageSize int) ([]model.Note, int64, error) {
-	var notes []model.Note
-	var total int64
-
-	// 获取总数
-	if err := s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = ?", userID, false).Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	// 获取分页数据
-	offset := (page - 1) * pageSize
-	err := s.db.Where("user_id = ? AND is_deleted = ?", userID, false).
-		Order("updated_at DESC").
-		Offset(offset).
-		Limit(pageSize).
-		Find(&notes).Error
-
-	if err != nil {
-		return nil, 0, err
-	}
-
-	return notes, total, nil
-}
-
 // UpdateNote 更新笔记
-func (s *NoteService) UpdateNote(userID uint, noteID uint, req *UpdateNoteRequest) (*model.Note, error) {
-	note, err := s.GetNoteByID(userID, noteID)
-	if err != nil {
-		return nil, err
+func (s *NoteService) UpdateNote(userID uint, noteID uint, req *UpdateNoteRequest) error {
+	// 如果要更新分类，先检查分类是否存在且属于该用户
+	if req.CategoryID != 0 {
+		var category model.Category
+		if err := s.db.Where("id = ? AND user_id = ?", req.CategoryID, userID).First(&category).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("分类不存在或无权限")
+			}
+			return err
+		}
 	}
 
-	// 更新字段
+	updates := map[string]interface{}{}
 	if req.Title != "" {
-		note.Title = req.Title
+		updates["title"] = req.Title
 	}
 	if req.Content != "" {
-		note.Content = req.Content
+		updates["content"] = req.Content
 	}
-	note.Category = req.Category
-	note.Tags = req.Tags
-	note.UpdatedAt = time.Now()
-
-	if err := s.db.Save(note).Error; err != nil {
-		return nil, err
+	if req.CategoryID != 0 {
+		updates["category_id"] = req.CategoryID
 	}
 
-	return note, nil
+	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ?", noteID, userID).Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("笔记不存在或无权限修改")
+	}
+	return nil
 }
 
-// DeleteNote 删除笔记（软删除）
+// DeleteNote 删除笔记
 func (s *NoteService) DeleteNote(userID uint, noteID uint) error {
-	note, err := s.GetNoteByID(userID, noteID)
-	if err != nil {
-		return err
+	result := s.db.Where("id = ? AND user_id = ?", noteID, userID).Delete(&model.Note{})
+	if result.Error != nil {
+		return result.Error
 	}
-
-	note.IsDeleted = true
-	note.UpdatedAt = time.Now()
-
-	return s.db.Save(note).Error
+	if result.RowsAffected == 0 {
+		return errors.New("笔记不存在或无权限删除")
+	}
+	return nil
 }
 
 // SearchNotes 搜索笔记
@@ -133,51 +147,21 @@ func (s *NoteService) SearchNotes(userID uint, keyword string, page, pageSize in
 	var notes []model.Note
 	var total int64
 
-	query := s.db.Where("user_id = ? AND is_deleted = ?", userID, false)
+	query := s.db.Model(&model.Note{}).Where("user_id = ?", userID)
+
+	// 添加搜索条件
 	if keyword != "" {
-		query = query.Where("title LIKE ? OR content LIKE ? OR tags LIKE ?",
-			"%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
+		query = query.Where("title LIKE ? OR content LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
 	}
 
 	// 获取总数
-	if err := query.Model(&model.Note{}).Count(&total).Error; err != nil {
+	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// 获取分页数据
+	// 分页查询
 	offset := (page - 1) * pageSize
-	err := query.Order("updated_at DESC").
-		Offset(offset).
-		Limit(pageSize).
-		Find(&notes).Error
-
-	if err != nil {
-		return nil, 0, err
-	}
-
-	return notes, total, nil
-}
-
-// GetNotesByCategory 根据分类获取笔记
-func (s *NoteService) GetNotesByCategory(userID uint, category string, page, pageSize int) ([]model.Note, int64, error) {
-	var notes []model.Note
-	var total int64
-
-	query := s.db.Where("user_id = ? AND category = ? AND is_deleted = ?", userID, category, false)
-
-	// 获取总数
-	if err := query.Model(&model.Note{}).Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	// 获取分页数据
-	offset := (page - 1) * pageSize
-	err := query.Order("updated_at DESC").
-		Offset(offset).
-		Limit(pageSize).
-		Find(&notes).Error
-
-	if err != nil {
+	if err := query.Preload("Category").Offset(offset).Limit(pageSize).Find(&notes).Error; err != nil {
 		return nil, 0, err
 	}
 

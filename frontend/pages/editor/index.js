@@ -3,43 +3,65 @@ const app = getApp()
 
 Page({
   data: {
-    noteId: null,
+    isEditing: false,
     note: {
       title: '',
       content: '',
-      category: '',
-      tags: ''
+      category: null
     },
-    categories: ['工作', '学习', '生活', '想法', '待办'],
-    tagsInput: '',
+    categories: [],
+    categoryIndex: 0,
+    showFeaturePanel: false,
     loading: false,
-    loadingText: '',
-    isEdit: false,
-    showFeaturePanel: false
+    loadingText: ''
   },
 
   onLoad(options) {
     if (options.id) {
-      this.setData({
-        noteId: options.id,
-        isEdit: true
-      })
+      this.setData({ isEditing: true })
       this.loadNote(options.id)
     }
+    this.loadCategories()
   },
 
-  // 加载笔记详情
-  loadNote(noteId) {
+  // 加载分类列表
+  loadCategories() {
     wx.request({
-      url: `${app.globalData.baseUrl}/notes/${noteId}`,
+      url: `${app.globalData.baseUrl}/categories`,
       method: 'GET',
       header: {
         'Authorization': `Bearer ${app.globalData.token}`
       },
       success: (res) => {
         if (res.statusCode === 200) {
-          this.setData({
-            note: res.data.data
+          this.setData({ 
+            categories: res.data.data,
+            // 如果是编辑模式，等待笔记加载完再设置categoryIndex
+            categoryIndex: this.data.isEditing ? this.data.categoryIndex : 0
+          })
+        }
+      }
+    })
+  },
+
+  // 加载笔记
+  loadNote(id) {
+    wx.request({
+      url: `${app.globalData.baseUrl}/notes/${id}`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const note = res.data.data
+          // 找到当前分类的索引
+          const categoryIndex = this.data.categories.findIndex(
+            c => c.id === note.category_id
+          )
+          this.setData({ 
+            note,
+            categoryIndex: categoryIndex >= 0 ? categoryIndex : 0
           })
         }
       }
@@ -60,23 +82,82 @@ Page({
     })
   },
 
+  // 分类选择
+  onCategoryChange(e) {
+    const index = e.detail.value
+    const category = this.data.categories[index]
+    this.setData({
+      categoryIndex: index,
+      'note.category': category
+    })
+  },
+
+  // 返回
+  onBack() {
+    wx.navigateBack()
+  },
+
+  // 保存笔记
+  onSave() {
+    const { note, isEditing, categories, categoryIndex } = this.data
+    
+    if (!note.title.trim()) {
+      wx.showToast({
+        title: '请输入标题',
+        icon: 'none'
+      })
+      return
+    }
+
+    if (!note.content.trim()) {
+      wx.showToast({
+        title: '请输入内容',
+        icon: 'none'
+      })
+      return
+    }
+
+    const data = {
+      title: note.title,
+      content: note.content,
+      category_id: categories[categoryIndex].id
+    }
+
+    wx.request({
+      url: `${app.globalData.baseUrl}/notes${isEditing ? '/' + note.id : ''}`,
+      method: isEditing ? 'PUT' : 'POST',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/json'
+      },
+      data,
+      success: (res) => {
+        if (res.statusCode === 200) {
+          wx.showToast({
+            title: '保存成功',
+            icon: 'success'
+          })
+          // 设置需要刷新的标记
+          getApp().globalData.needRefreshNotes = true
+          getApp().globalData.needRefreshCategories = true
+          setTimeout(() => {
+            wx.navigateBack()
+          }, 1500)
+        } else {
+          wx.showToast({
+            title: res.data.error || '保存失败',
+            icon: 'none'
+          })
+        }
+      }
+    })
+  },
+
   // 切换功能面板
   toggleFeaturePanel() {
     this.setData({
       showFeaturePanel: !this.data.showFeaturePanel
     })
-  },
-
-  // 关闭功能面板
-  closeFeaturePanel() {
-    this.setData({
-      showFeaturePanel: false
-    })
-  },
-
-  // 阻止冒泡
-  stopPropagation() {
-    return
   },
 
   // 生成摘要
@@ -135,13 +216,79 @@ Page({
     })
   },
 
-  // 生成思维导图（待实现）
-  onGenerateMindmap() {
-    wx.showToast({
-      title: '功能开发中',
-      icon: 'none'
+  // 生成标签
+  onGenerateTags() {
+    const { note } = this.data
+    if (!note.content) {
+      wx.showToast({
+        title: '请先输入笔记内容',
+        icon: 'none'
+      })
+      return
+    }
+
+    this.setData({ 
+      loading: true,
+      loadingText: '正在生成标签...',
+      showFeaturePanel: false
     })
+
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/tags`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        content: note.content
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          wx.showModal({
+            title: '推荐标签',
+            content: res.data.data.tags.join(', '),
+            showCancel: false
+          })
+        } else {
+          wx.showToast({
+            title: res.data.error || '生成标签失败',
+            icon: 'none'
+          })
+        }
+      },
+      fail: () => {
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
+      },
+      complete: () => {
+        this.setData({ 
+          loading: false,
+          loadingText: ''
+        })
+      }
+    })
+  },
+
+  // 生成思维导图
+  onGenerateMindmap() {
+    const { note } = this.data
+    if (!note.content) {
+      wx.showToast({
+        title: '请先输入笔记内容',
+        icon: 'none'
+      })
+      return
+    }
+
     this.setData({ showFeaturePanel: false })
+
+    // 跳转到思维导图页面
+    wx.navigateTo({
+      url: `/pages/mindmap/index?title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}`
+    })
   },
 
   // 拍摄照片
@@ -244,129 +391,8 @@ Page({
     }, 1000)
   },
 
-  // 分类选择
-  onCategorySelect(e) {
-    const category = e.currentTarget.dataset.category
-    this.setData({
-      'note.category': category
-    })
-  },
-
-  // 标签输入
-  onTagsInput(e) {
-    this.setData({
-      tagsInput: e.detail.value
-    })
-  },
-
-  // 添加标签
-  onAddTag() {
-    const { tagsInput, note } = this.data
-    if (!tagsInput.trim()) return
-
-    const newTags = tagsInput.trim().split(',').map(tag => tag.trim()).filter(tag => tag)
-    const existingTags = note.tags ? note.tags.split(',') : []
-    const allTags = [...new Set([...existingTags, ...newTags])]
-
-    this.setData({
-      'note.tags': allTags.join(','),
-      tagsInput: ''
-    })
-  },
-
-  // 删除标签
-  onDeleteTag(e) {
-    const index = e.currentTarget.dataset.index
-    const { note } = this.data
-    const tags = note.tags.split(',')
-    tags.splice(index, 1)
-    
-    this.setData({
-      'note.tags': tags.join(',')
-    })
-  },
-
-  // 保存笔记
-  onSave() {
-    const { note, noteId, isEdit } = this.data
-    
-    // 验证标题
-    if (!note.title.trim()) {
-      wx.showToast({
-        title: '请输入笔记标题',
-        icon: 'none'
-      })
-      return
-    }
-
-    this.setData({ 
-      loading: true,
-      loadingText: '保存中...'
-    })
-
-    const url = isEdit 
-      ? `${app.globalData.baseUrl}/notes/${noteId}`
-      : `${app.globalData.baseUrl}/notes`
-    
-    const method = isEdit ? 'PUT' : 'POST'
-
-    wx.request({
-      url: url,
-      method: method,
-      header: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${app.globalData.token}`
-      },
-      data: {
-        title: note.title,
-        content: note.content,
-        category: note.category,
-        tags: note.tags
-      },
-      success: (res) => {
-        if (res.statusCode === 200 || res.statusCode === 201) {
-          wx.showToast({
-            title: isEdit ? '更新成功' : '创建成功',
-            icon: 'success'
-          })
-          
-          // 返回上一页并刷新
-          setTimeout(() => {
-            wx.navigateBack()
-          }, 1500)
-        } else {
-          wx.showToast({
-            title: res.data.message || '保存失败',
-            icon: 'none'
-          })
-        }
-      },
-      fail: (err) => {
-        console.error('保存笔记失败:', err)
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
-      },
-      complete: () => {
-        this.setData({ 
-          loading: false,
-          loadingText: ''
-        })
-      }
-    })
-  },
-
-  // 取消编辑
-  onCancel() {
-    wx.showModal({
-      title: '确认取消',
-      content: '确定要取消编辑吗？未保存的内容将丢失。',
-      success: (res) => {
-        if (res.confirm) {
-          wx.navigateBack()
-        }
-      }
-    })
+  // 阻止事件冒泡
+  stopPropagation() {
+    // Do nothing
   }
 })

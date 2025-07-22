@@ -1,9 +1,11 @@
 // app.js
 App({
   globalData: {
-    userInfo: null,
+    baseUrl: 'http://127.0.0.1:8080/api/v1',
     token: null,
-    baseUrl: 'http://127.0.0.1:8080/api/v1'  // 确保这个地址可以访问
+    userInfo: null,
+    needRefreshNotes: false,    // 添加笔记刷新标记
+    needRefreshCategories: false // 添加分类刷新标记
   },
 
   onLaunch() {

@@ -5,108 +5,61 @@ Page({
   data: {
     notes: [],
     categories: [],
-    selectedCategory: '',
+    selectedCategory: null,
     searchKeyword: '',
-    loading: false,
     page: 1,
     pageSize: 10,
     hasMore: true,
-    total: 0
+    loading: false,
+    refreshing: false,
+    showCategoryMenu: false,
+    showCategoryModal: false,
+    showDeleteModal: false,
+    categoryName: '',
+    editingCategory: null,
+    selectedTargetCategory: null,
+    targetCategories: [],
+    deleteOption: 'move'
   },
 
-  onLoad(options) {
-    this.loadNotes()
+  onLoad() {
     this.loadCategories()
+    this.loadNotes()
   },
 
   onShow() {
-    // 每次显示页面时刷新笔记列表
-    this.refreshNotes()
-  },
-
-  // 加载笔记列表
-  loadNotes() {
-    if (this.data.loading) return
-    
-    this.setData({ loading: true })
-    
-    const { page, pageSize, selectedCategory, searchKeyword } = this.data
-    let url = `${app.globalData.baseUrl}/notes?page=${page}&page_size=${pageSize}`
-    
-    // 如果有搜索关键词
-    if (searchKeyword) {
-      url = `${app.globalData.baseUrl}/notes/search?keyword=${encodeURIComponent(searchKeyword)}&page=${page}&page_size=${pageSize}`
+    // 检查是否需要刷新
+    const app = getApp()
+    if (app.globalData.needRefreshNotes) {
+      this.setData({
+        page: 1,
+        notes: []
+      }, () => {
+        this.loadNotes()
+      })
+      app.globalData.needRefreshNotes = false
     }
-    // 如果有分类筛选
-    else if (selectedCategory) {
-      url = `${app.globalData.baseUrl}/notes/category/${encodeURIComponent(selectedCategory)}?page=${page}&page_size=${pageSize}`
+    if (app.globalData.needRefreshCategories) {
+      this.loadCategories()
+      app.globalData.needRefreshCategories = false
     }
-
-    wx.request({
-      url: url,
-      method: 'GET',
-      header: {
-        'Authorization': `Bearer ${app.globalData.token}`
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          const { notes, total, page: currentPage, page_size } = res.data.data
-          
-          // 格式化时间
-          const formattedNotes = notes.map(note => ({
-            ...note,
-            updated_at: this.formatTime(note.updated_at)
-          }))
-          
-          this.setData({
-            notes: page === 1 ? formattedNotes : [...this.data.notes, ...formattedNotes],
-            total,
-            hasMore: notes.length === page_size,
-            loading: false
-          })
-        } else {
-          wx.showToast({
-            title: res.data.message || '获取笔记失败',
-            icon: 'none'
-          })
-          this.setData({ loading: false })
-        }
-      },
-      fail: (err) => {
-        console.error('获取笔记失败:', err)
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
-        this.setData({ loading: false })
-      }
-    })
   },
 
-  // 加载分类列表
-  loadCategories() {
-    // 从笔记中提取所有分类
-    const categories = ['工作', '学习', '生活', '想法', '待办']
-    this.setData({ categories })
-  },
-
-  // 刷新笔记列表
-  refreshNotes() {
+  onPullDownRefresh() {
     this.setData({
       page: 1,
       hasMore: true,
       notes: []
+    }, () => {
+      this.loadNotes().then(() => {
+        wx.stopPullDownRefresh()
+      })
     })
-    this.loadNotes()
   },
 
-  // 加载更多
-  loadMore() {
+  onScrollToLower() {
     if (this.data.hasMore && !this.data.loading) {
-      this.setData({
-        page: this.data.page + 1
-      })
-      this.loadNotes()
+      this.loadMoreNotes()
     }
   },
 
@@ -121,23 +74,282 @@ Page({
   onSearch() {
     this.setData({
       page: 1,
-      hasMore: true,
-      notes: []
+      notes: [],
+      hasMore: true
+    }, () => {
+      this.loadNotes()
     })
-    this.loadNotes()
   },
 
-  // 分类选择
-  onCategorySelect(e) {
-    const category = e.currentTarget.dataset.category
-    this.setData({
-      selectedCategory: category,
-      searchKeyword: '',
-      page: 1,
-      hasMore: true,
-      notes: []
+  // 加载分类列表
+  loadCategories() {
+    wx.request({
+      url: `${app.globalData.baseUrl}/categories?with_count=true`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          this.setData({ categories: res.data.data })
+        }
+      }
     })
-    this.loadNotes()
+  },
+
+  // 加载笔记列表
+  loadNotes() {
+    const { page, pageSize, selectedCategory, searchKeyword } = this.data
+    
+    this.setData({ loading: true })
+    
+    let url = `${app.globalData.baseUrl}/notes`
+    let data = {
+      page,
+      page_size: pageSize
+    }
+
+    // 如果选择了分类，添加分类ID
+    if (selectedCategory) {
+      data.category_id = selectedCategory
+    }
+
+    // 如果有搜索关键词，添加到请求参数
+    if (searchKeyword) {
+      data.keyword = searchKeyword
+    }
+
+    wx.request({
+      url,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data,
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const { notes, total } = res.data.data
+          // 格式化时间
+          const formattedNotes = notes.map(note => ({
+            ...note,
+            updated_at: this.formatTime(note.updated_at)
+          }))
+          this.setData({
+            notes: page === 1 ? formattedNotes : [...this.data.notes, ...formattedNotes],
+            hasMore: notes.length === pageSize
+          })
+        }
+      },
+      complete: () => {
+        this.setData({ loading: false })
+      }
+    })
+  },
+
+  // 加载更多笔记
+  loadMoreNotes() {
+    this.setData({
+      page: this.data.page + 1
+    }, () => {
+      this.loadNotes()
+    })
+  },
+
+  // 点击分类
+  onCategoryTap(e) {
+    const categoryId = parseInt(e.currentTarget.dataset.id)
+    this.setData({
+      selectedCategory: categoryId || null,  // 如果是0，则设置为null
+      page: 1,
+      notes: [],
+      hasMore: true,
+      searchKeyword: ''  // 清空搜索关键词
+    }, () => {
+      this.loadNotes()
+    })
+  },
+
+  // 长按分类
+  onCategoryLongPress(e) {
+    const category = e.currentTarget.dataset.category
+    if (category) {
+      this.setData({
+        editingCategory: category,
+        showCategoryMenu: true
+      })
+    }
+  },
+
+  // 显示添加分类弹窗
+  showAddCategory() {
+    this.setData({
+      showCategoryModal: true,
+      editingCategory: null,
+      categoryName: ''
+    })
+  },
+
+  // 点击编辑分类
+  onEditCategory() {
+    this.setData({
+      showCategoryMenu: false,
+      showCategoryModal: true,
+      categoryName: this.data.editingCategory.name
+    })
+  },
+
+  // 点击删除分类
+  onDeleteCategory() {
+    // 准备目标分类列表（排除当前分类）
+    const targetCategories = this.data.categories.filter(
+      c => c.id !== this.data.editingCategory.id
+    )
+    
+    this.setData({
+      showCategoryMenu: false,
+      showDeleteModal: true,
+      targetCategories,
+      selectedTargetCategory: targetCategories[0] || null
+    })
+  },
+
+  // 分类名称输入
+  onCategoryNameInput(e) {
+    this.setData({
+      categoryName: e.detail.value
+    })
+  },
+
+  // 确认分类操作（添加/编辑）
+  confirmCategory() {
+    const { categoryName, editingCategory } = this.data
+    
+    if (!categoryName.trim()) {
+      wx.showToast({
+        title: '请输入分类名称',
+        icon: 'none'
+      })
+      return
+    }
+
+    const url = editingCategory
+      ? `${app.globalData.baseUrl}/categories/${editingCategory.id}`
+      : `${app.globalData.baseUrl}/categories`
+    
+    const method = editingCategory ? 'PUT' : 'POST'
+
+    wx.request({
+      url,
+      method,
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/json'
+      },
+      data: {
+        name: categoryName
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          wx.showToast({
+            title: `${editingCategory ? '编辑' : '添加'}成功`,
+            icon: 'success'
+          })
+          this.loadCategories()
+          this.hideCategoryModal()
+        } else {
+          wx.showToast({
+            title: res.data.error || '操作失败',
+            icon: 'none'
+          })
+        }
+      }
+    })
+  },
+
+  // 删除选项改变
+  onDeleteOptionChange(e) {
+    this.setData({
+      deleteOption: e.detail.value
+    })
+  },
+
+  // 目标分类改变
+  onTargetCategoryChange(e) {
+    const index = e.detail.value
+    this.setData({
+      selectedTargetCategory: this.data.targetCategories[index]
+    })
+  },
+
+  // 确认删除分类
+  confirmDelete() {
+    const { editingCategory, deleteOption, selectedTargetCategory } = this.data
+    
+    if (deleteOption === 'move' && !selectedTargetCategory) {
+      wx.showToast({
+        title: '请选择目标分类',
+        icon: 'none'
+      })
+      return
+    }
+
+    wx.request({
+      url: `${app.globalData.baseUrl}/categories/${editingCategory.id}`,
+      method: 'DELETE',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/json'
+      },
+      data: {
+        move_to_id: deleteOption === 'move' ? selectedTargetCategory.id : null
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          wx.showToast({
+            title: '删除成功',
+            icon: 'success'
+          })
+          // 如果删除的是当前选中的分类，重置选中状态
+          if (this.data.selectedCategory === editingCategory.id) {
+            this.setData({ selectedCategory: null })
+          }
+          this.loadCategories()
+          this.loadNotes()
+          this.hideDeleteModal()
+        } else {
+          wx.showToast({
+            title: res.data.error || '删除失败',
+            icon: 'none'
+          })
+        }
+      }
+    })
+  },
+
+  // 隐藏分类菜单
+  hideCategoryMenu() {
+    this.setData({
+      showCategoryMenu: false
+    })
+  },
+
+  // 隐藏分类弹窗
+  hideCategoryModal() {
+    this.setData({
+      showCategoryModal: false,
+      editingCategory: null,
+      categoryName: ''
+    })
+  },
+
+  // 隐藏删除弹窗
+  hideDeleteModal() {
+    this.setData({
+      showDeleteModal: false,
+      editingCategory: null,
+      selectedTargetCategory: null,
+      deleteOption: 'move'
+    })
   },
 
   // 点击笔记
@@ -159,46 +371,34 @@ Page({
   // 删除笔记
   onDeleteNote(e) {
     const note = e.currentTarget.dataset.note
-    
     wx.showModal({
       title: '确认删除',
-      content: `确定要删除笔记"${note.title}"吗？`,
+      content: '确定要删除该笔记吗？',
       success: (res) => {
         if (res.confirm) {
-          this.deleteNote(note.id)
-        }
-      }
-    })
-  },
-
-  // 删除笔记API调用
-  deleteNote(noteId) {
-    wx.request({
-      url: `${app.globalData.baseUrl}/notes/${noteId}`,
-      method: 'DELETE',
-      header: {
-        'Authorization': `Bearer ${app.globalData.token}`
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          wx.showToast({
-            title: '删除成功',
-            icon: 'success'
-          })
-          this.refreshNotes()
-        } else {
-          wx.showToast({
-            title: res.data.message || '删除失败',
-            icon: 'none'
+          wx.request({
+            url: `${app.globalData.baseUrl}/notes/${note.id}`,
+            method: 'DELETE',
+            header: {
+              'Authorization': `Bearer ${app.globalData.token}`
+            },
+            success: (res) => {
+              if (res.statusCode === 200) {
+                wx.showToast({
+                  title: '删除成功',
+                  icon: 'success'
+                })
+                this.setData({
+                  page: 1,
+                  notes: [],
+                  hasMore: true
+                }, () => {
+                  this.loadNotes()
+                })
+              }
+            }
           })
         }
-      },
-      fail: (err) => {
-        console.error('删除笔记失败:', err)
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
       }
     })
   },
@@ -210,23 +410,12 @@ Page({
     })
   },
 
-  // 下拉刷新
-  onPullDownRefresh() {
-    this.refreshNotes()
-    wx.stopPullDownRefresh()
-  },
-
-  // 上拉加载更多
-  onReachBottom() {
-    this.loadMore()
-  },
-
   // 格式化时间
   formatTime(timeStr) {
     const date = new Date(timeStr)
     const now = new Date()
     const diff = now - date
-    
+
     // 小于1分钟
     if (diff < 60000) {
       return '刚刚'
@@ -243,7 +432,7 @@ Page({
     if (diff < 2592000000) {
       return `${Math.floor(diff / 86400000)}天前`
     }
-    
+
     // 超过30天显示具体日期
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   }

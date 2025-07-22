@@ -4,7 +4,8 @@
     "pages/index/index",
     "pages/editor/index",
     "pages/ai/index",
-    "pages/profile/index"
+    "pages/profile/index",
+    "pages/mindmap/index"
   ],
   "window": {
     "backgroundTextStyle": "light",

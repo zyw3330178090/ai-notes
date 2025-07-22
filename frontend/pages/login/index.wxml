@@ -1,52 +1,36 @@
 <view class="container">
   <view class="logo">
-    <image src="/assets/images/logo.png" mode="aspectFit"></image>
+    <text class="title">AI笔记本</text>
+    <text class="subtitle">{{isRegister ? '创建新账号' : '欢迎回来'}}</text>
   </view>
 
   <view class="form">
-    <view class="title">{{isLogin ? '登录' : '注册'}}</view>
-
     <view class="input-group">
-      <input 
-        class="input" 
-        type="text" 
-        placeholder="请输入用户名" 
+      <input
+        class="input"
+        type="text"
+        placeholder="用户名"
         value="{{username}}"
-        bindinput="onInputUsername"
+        bindinput="onUsernameInput"
       />
     </view>
 
     <view class="input-group">
-      <input 
-        class="input" 
-        type="password" 
-        placeholder="请输入密码" 
+      <input
+        class="input"
+        type="password"
+        placeholder="密码"
         value="{{password}}"
-        bindinput="onInputPassword"
+        bindinput="onPasswordInput"
       />
     </view>
 
-    <view class="input-group" wx:if="{{!isLogin}}">
-      <input 
-        class="input" 
-        type="password" 
-        placeholder="请确认密码" 
-        value="{{confirmPassword}}"
-        bindinput="onInputConfirmPassword"
-      />
-    </view>
-
-    <button 
-      class="btn btn-primary" 
-      bindtap="onSubmit"
-      loading="{{loading}}"
-      disabled="{{loading}}"
-    >
-      {{isLogin ? '登录' : '注册'}}
+    <button class="submit-btn" bindtap="onSubmit">
+      {{isRegister ? '注册' : '登录'}}
     </button>
 
-    <view class="switch-mode" bindtap="switchMode">
-      {{isLogin ? '没有账号？点击注册' : '已有账号？点击登录'}}
+    <view class="switch-mode" bindtap="toggleMode">
+      {{isRegister ? '已有账号？点击登录' : '没有账号？点击注册'}}
     </view>
   </view>
 </view> 

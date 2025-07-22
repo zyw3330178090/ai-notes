@@ -1,15 +1,13 @@
 package main
 
 import (
-	"fmt"
-	"log"
-
 	"ainotes/internal/api"
 	"ainotes/internal/config"
-	"ainotes/internal/model"
 	"ainotes/internal/service"
 	"ainotes/pkg/database"
 	"ainotes/pkg/middleware"
+	"fmt"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +19,7 @@ func main() {
 	// 设置gin模式
 	gin.SetMode(config.Config.Server.Mode)
 
-	// 初始化数据库连接
+	// 初始化数据库
 	dbConfig := &database.Config{
 		Host:         config.Config.Database.Host,
 		Port:         config.Config.Database.Port,
@@ -39,71 +37,65 @@ func main() {
 		log.Fatalf("初始化数据库失败: %v", err)
 	}
 
-	// 自动迁移数据库表
-	if err := database.DB.AutoMigrate(&model.User{}, &model.Note{}); err != nil {
-		log.Fatalf("数据库迁移失败: %v", err)
-	}
-
-	// 创建gin引擎
-	r := gin.Default()
-
-	// 配置跨域中间件
-	r.Use(func(c *gin.Context) {
-		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
-		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
-		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE")
-
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
-			return
-		}
-
-		c.Next()
-	})
-
-	// 创建服务实例
+	// 初始化服务
 	userService := service.NewUserService(database.DB)
 	noteService := service.NewNoteService(database.DB)
+	aiService := service.NewAIService()
+	mindMapService := service.NewMindMapService(aiService)
+	categoryService := service.NewCategoryService(database.DB)
 
-	// 创建API处理器
+	// 初始化处理器
 	userHandler := api.NewUserHandler(userService)
 	noteHandler := api.NewNoteHandler(noteService)
-	aiHandler := api.NewAIHandler()
+	aiHandler := api.NewAIHandler(aiService)
+	mindMapHandler := api.NewMindMapHandler(mindMapService)
+	categoryHandler := api.NewCategoryHandler(categoryService)
 
-	// 注册路由
+	// 设置路由
+	r := gin.Default()
+	r.Use(middleware.Cors())
+
 	v1 := r.Group("/api/v1")
 	{
-		// 公开路由
-		v1.POST("/user/register", userHandler.Register)
-		v1.POST("/user/login", userHandler.Login)
+		// 用户相关路由
+		v1.POST("/register", userHandler.Register)
+		v1.POST("/login", userHandler.Login)
 
 		// 需要认证的路由
 		auth := v1.Group("/")
 		auth.Use(middleware.JWTAuth())
 		{
-			// 用户相关
-			auth.GET("/user/info", userHandler.GetUserInfo)
-
 			// 笔记相关
-			auth.POST("/notes", noteHandler.CreateNote)                           // 创建笔记
-			auth.GET("/notes", noteHandler.GetNotes)                              // 获取笔记列表
-			auth.GET("/notes/:id", noteHandler.GetNote)                           // 获取单个笔记
-			auth.PUT("/notes/:id", noteHandler.UpdateNote)                        // 更新笔记
-			auth.DELETE("/notes/:id", noteHandler.DeleteNote)                     // 删除笔记
-			auth.GET("/notes/search", noteHandler.SearchNotes)                    // 搜索笔记
-			auth.GET("/notes/category/:category", noteHandler.GetNotesByCategory) // 根据分类获取笔记
+			auth.GET("/notes", noteHandler.GetNotes)
+			auth.POST("/notes", noteHandler.CreateNote)
+			auth.GET("/notes/:id", noteHandler.GetNoteByID)
+			auth.PUT("/notes/:id", noteHandler.UpdateNote)
+			auth.DELETE("/notes/:id", noteHandler.DeleteNote)
 
 			// AI相关
-			auth.POST("/ai/summary", aiHandler.GenerateSummary) // 生成笔记摘要
-			auth.POST("/ai/tags", aiHandler.GenerateTags)       // 生成笔记标签
-			auth.POST("/ai/chat", aiHandler.Chat)               // AI聊天
+			auth.POST("/ai/summary", aiHandler.GenerateSummary)
+			auth.POST("/ai/tags", aiHandler.GenerateTags)
+			auth.POST("/ai/chat", aiHandler.Chat)
+
+			// 思维导图相关
+			auth.POST("/mindmap", mindMapHandler.GenerateMindMap)
+
+			// 分类相关
+			auth.GET("/categories", categoryHandler.GetCategories)
+			auth.POST("/categories", categoryHandler.CreateCategory)
+			auth.PUT("/categories/:id", categoryHandler.UpdateCategory)
+			auth.DELETE("/categories/:id", categoryHandler.DeleteCategory)
 		}
 	}
 
 	// 启动服务器
-	addr := fmt.Sprintf(":%d", config.Config.Server.Port)
-	if err := r.Run(addr); err != nil {
+	port := config.Config.Server.Port
+	if port == 0 {
+		port = 8080
+	}
+
+	log.Printf("服务器启动在 :%d", port)
+	if err := r.Run(fmt.Sprintf(":%d", port)); err != nil {
 		log.Fatalf("服务器启动失败: %v", err)
 	}
 }

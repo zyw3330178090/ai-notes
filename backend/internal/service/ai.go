@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"ainotes/internal/config"
 )
@@ -157,6 +158,9 @@ func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 
 // chatCompletion 调用AI聊天接口
 func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, maxTokens int) (*ChatResponse, error) {
+	startTime := time.Now()
+	fmt.Printf("开始调用AI API, 时间: %v\n", startTime.Format("15:04:05.000"))
+
 	// 检查API密钥是否配置
 	if s.apiKey == "" {
 		return nil, errors.New("API密钥未配置")
@@ -174,56 +178,99 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 		return nil, fmt.Errorf("序列化请求失败: %v", err)
 	}
 
-	req, err := http.NewRequest("POST", s.baseURL+"/chat/completions", bytes.NewBuffer(jsonBody))
-	if err != nil {
-		return nil, fmt.Errorf("创建请求失败: %v", err)
+	fmt.Printf("请求URL: %s\n", s.baseURL+"/chat/completions")
+	fmt.Printf("请求体: %s\n", string(jsonBody))
+
+	// 创建带有超时的客户端
+	client := &http.Client{
+		Timeout: 60 * time.Second, // 增加到60秒
+		Transport: &http.Transport{
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 100,
+			IdleConnTimeout:     90 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second,
+		},
 	}
 
-	req.Header.Set("Content-Type", "application/json")
-	if s.provider == "aliyun" {
-		req.Header.Set("Authorization", "Bearer "+s.apiKey)
-		req.Header.Set("X-DashScope-SSE", "disable") // 禁用SSE
-	} else {
-		req.Header.Set("Authorization", "Bearer "+s.apiKey)
-	}
+	// 最大重试次数
+	maxRetries := 3
+	var lastErr error
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("请求AI API失败: %v", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("读取响应失败: %v", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		// 尝试解析错误响应
-		var errorResponse struct {
-			Error struct {
-				Message string `json:"message"`
-				Type    string `json:"type"`
-				Code    string `json:"code"`
-			} `json:"error"`
+	// 重试循环
+	for i := 0; i < maxRetries; i++ {
+		if i > 0 {
+			fmt.Printf("第%d次重试, 时间: %v\n", i+1, time.Now().Format("15:04:05.000"))
+			time.Sleep(time.Duration(i) * 2 * time.Second) // 递增的重试延迟
 		}
-		if err := json.Unmarshal(body, &errorResponse); err == nil && errorResponse.Error.Message != "" {
-			return nil, fmt.Errorf("AI API错误: %s", errorResponse.Error.Message)
+
+		req, err := http.NewRequest("POST", s.baseURL+"/chat/completions", bytes.NewBuffer(jsonBody))
+		if err != nil {
+			lastErr = fmt.Errorf("创建请求失败: %v", err)
+			continue
 		}
-		return nil, fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+
+		req.Header.Set("Content-Type", "application/json")
+		if s.provider == "aliyun" {
+			req.Header.Set("Authorization", "Bearer "+s.apiKey)
+			req.Header.Set("X-DashScope-SSE", "disable") // 禁用SSE
+		} else {
+			req.Header.Set("Authorization", "Bearer "+s.apiKey)
+		}
+
+		requestStartTime := time.Now()
+		fmt.Printf("发送请求, 时间: %v\n", requestStartTime.Format("15:04:05.000"))
+
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("请求AI API失败: %v", err)
+			continue
+		}
+
+		requestEndTime := time.Now()
+		fmt.Printf("收到响应, 时间: %v, 耗时: %v\n", requestEndTime.Format("15:04:05.000"), requestEndTime.Sub(requestStartTime))
+
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			lastErr = fmt.Errorf("读取响应失败: %v", err)
+			continue
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			fmt.Printf("API响应错误, 状态码: %d, 响应体: %s\n", resp.StatusCode, string(body))
+			var errorResponse struct {
+				Error struct {
+					Message string `json:"message"`
+					Type    string `json:"type"`
+					Code    string `json:"code"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(body, &errorResponse); err == nil && errorResponse.Error.Message != "" {
+				lastErr = fmt.Errorf("AI API错误: %s", errorResponse.Error.Message)
+			} else {
+				lastErr = fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+			}
+			continue
+		}
+
+		var response ChatResponse
+		if err := json.Unmarshal(body, &response); err != nil {
+			lastErr = fmt.Errorf("解析响应失败: %v", err)
+			continue
+		}
+
+		endTime := time.Now()
+		fmt.Printf("AI调用完成, 时间: %v, 总耗时: %v\n", endTime.Format("15:04:05.000"), endTime.Sub(startTime))
+
+		if len(response.Choices) == 0 {
+			lastErr = errors.New("API返回的响应为空")
+			continue
+		}
+
+		return &response, nil
 	}
 
-	var response ChatResponse
-	if err := json.Unmarshal(body, &response); err != nil {
-		return nil, fmt.Errorf("解析响应失败: %v", err)
-	}
-
-	if len(response.Choices) == 0 {
-		return nil, errors.New("API返回的响应为空")
-	}
-
-	return &response, nil
+	return nil, fmt.Errorf("在%d次尝试后失败: %v", maxRetries, lastErr)
 }
 
 // parseTags 解析标签字符串为标签数组

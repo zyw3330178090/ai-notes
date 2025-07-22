@@ -15,45 +15,41 @@
     <view class="search-btn" bindtap="onSearch">搜索</view>
   </view>
 
-  <!-- 分类筛选 -->
-  <view class="category-filter">
-    <scroll-view scroll-x="true" class="category-scroll">
-      <view class="category-list">
+  <!-- 分类栏 -->
+  <scroll-view class="category-bar" scroll-x="true" enhanced="true" show-scrollbar="false">
+    <view class="category-list">
+      <view class="category-item {{!selectedCategory ? 'active' : ''}}" bindtap="onCategoryTap" data-id="0">
+        <text>全部</text>
+      </view>
+      <block wx:for="{{categories}}" wx:key="id">
         <view 
-          class="category-item {{selectedCategory === '' ? 'active' : ''}}" 
-          bindtap="onCategorySelect" 
-          data-category=""
-        >
-          全部
-        </view>
-        <view 
-          wx:for="{{categories}}" 
-          wx:key="index"
-          class="category-item {{selectedCategory === item ? 'active' : ''}}" 
-          bindtap="onCategorySelect" 
+          class="category-item {{selectedCategory === item.id ? 'active' : ''}}"
+          bindtap="onCategoryTap"
+          bindlongpress="onCategoryLongPress"
+          data-id="{{item.id}}"
           data-category="{{item}}"
         >
-          {{item}}
+          <text>{{item.name}}</text>
+          <text class="note-count" wx:if="{{item.note_count !== undefined}}">({{item.note_count}})</text>
         </view>
+      </block>
+      <view class="category-add" bindtap="showAddCategory">
+        <text class="add-icon">+</text>
       </view>
-    </scroll-view>
-  </view>
+    </view>
+  </scroll-view>
 
   <!-- 笔记列表 -->
-  <view class="notes-container">
-    <view wx:if="{{notes.length === 0 && !loading}}" class="empty-state">
-      <view class="empty-icon">📝</view>
-      <view class="empty-text">还没有笔记，点击下方按钮创建第一篇笔记吧！</view>
-    </view>
-    
-    <view wx:else class="notes-list">
-      <view 
-        wx:for="{{notes}}" 
-        wx:key="id"
-        class="note-item"
-        bindtap="onNoteTap"
-        data-note="{{item}}"
-      >
+  <scroll-view 
+    class="note-list" 
+    scroll-y="true" 
+    bindscrolltolower="onScrollToLower"
+    refresher-enabled="{{true}}"
+    refresher-triggered="{{refreshing}}"
+    bindrefresherrefresh="onRefresh"
+  >
+    <block wx:for="{{notes}}" wx:key="id">
+      <view class="note-item" bindtap="onNoteTap" data-note="{{item}}">
         <view class="note-header">
           <view class="note-title">{{item.title}}</view>
           <view class="note-actions">
@@ -63,32 +59,87 @@
         </view>
         <view class="note-content">{{item.content}}</view>
         <view class="note-footer">
-          <view class="note-category" wx:if="{{item.category}}">{{item.category}}</view>
+          <view class="note-category" wx:if="{{item.category}}">{{item.category.name}}</view>
           <view class="note-tags" wx:if="{{item.tags}}">
             <text wx:for="{{item.tags.split(',')}}" wx:key="index" class="tag">{{item}}</text>
           </view>
           <view class="note-time">{{item.updated_at}}</view>
         </view>
       </view>
+    </block>
+    <view class="loading" wx:if="{{loading}}">加载中...</view>
+    <view class="no-more" wx:if="{{!hasMore && notes.length > 0}}">没有更多了</view>
+    <view class="empty" wx:if="{{!loading && notes.length === 0}}">
+      <text>暂无笔记</text>
     </view>
-
-    <!-- 加载更多 -->
-    <view wx:if="{{hasMore && !loading}}" class="load-more" bindtap="loadMore">
-      加载更多
-    </view>
-    <view wx:if="{{!hasMore && notes.length > 0}}" class="no-more">
-      没有更多了
-    </view>
-  </view>
-
-  <!-- 加载状态 -->
-  <view wx:if="{{loading}}" class="loading">
-    <view class="loading-spinner"></view>
-    <text>加载中...</text>
-  </view>
+  </scroll-view>
 
   <!-- 添加笔记按钮 -->
-  <view class="add-note-btn" bindtap="onAddNote">
+  <view class="add-btn" bindtap="onAddNote">
     <text class="add-icon">+</text>
+  </view>
+
+  <!-- 分类操作菜单 -->
+  <view class="category-menu {{showCategoryMenu ? 'show' : ''}}">
+    <view class="menu-item" bindtap="onEditCategory">
+      <text>编辑分类</text>
+    </view>
+    <view class="menu-item delete" bindtap="onDeleteCategory">
+      <text>删除分类</text>
+    </view>
+    <view class="menu-item cancel" bindtap="hideCategoryMenu">
+      <text>取消</text>
+    </view>
+  </view>
+
+  <!-- 添加/编辑分类弹窗 -->
+  <view class="modal {{showCategoryModal ? 'show' : ''}}">
+    <view class="modal-content">
+      <view class="modal-title">{{editingCategory ? '编辑分类' : '添加分类'}}</view>
+      <input 
+        class="modal-input"
+        type="text"
+        placeholder="请输入分类名称"
+        value="{{categoryName}}"
+        bindinput="onCategoryNameInput"
+      />
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hideCategoryModal">取消</button>
+        <button class="btn confirm" bindtap="confirmCategory">确定</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 删除确认弹窗 -->
+  <view class="modal {{showDeleteModal ? 'show' : ''}}">
+    <view class="modal-content">
+      <view class="modal-title">删除分类</view>
+      <view class="modal-message">确定要删除该分类吗？</view>
+      <view class="modal-options">
+        <radio-group bindchange="onDeleteOptionChange">
+          <label class="radio-item">
+            <radio value="move" checked="{{true}}"/>移动笔记到其他分类
+          </label>
+          <label class="radio-item">
+            <radio value="delete"/>同时删除该分类下的所有笔记
+          </label>
+        </radio-group>
+      </view>
+      <view class="target-category" wx:if="{{deleteOption === 'move'}}">
+        <picker 
+          bindchange="onTargetCategoryChange" 
+          range="{{targetCategories}}" 
+          range-key="name"
+        >
+          <view class="picker">
+            移动到：{{selectedTargetCategory ? selectedTargetCategory.name : '请选择分类'}}
+          </view>
+        </picker>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hideDeleteModal">取消</button>
+        <button class="btn confirm delete" bindtap="confirmDelete">删除</button>
+      </view>
+    </view>
   </view>
 </view>

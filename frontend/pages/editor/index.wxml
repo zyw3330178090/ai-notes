@@ -1,48 +1,48 @@
 <!--pages/editor/index.wxml-->
 <view class="container">
-  <!-- 标题输入 -->
-  <view class="title-section">
+  <!-- 标题栏 -->
+  <view class="header">
+    <view class="back-btn" bindtap="onBack">
+      <text class="back-icon">←</text>
+    </view>
+    <view class="title">{{isEditing ? '编辑笔记' : '新建笔记'}}</view>
+    <view class="save-btn" bindtap="onSave">
+      <text>保存</text>
+    </view>
+  </view>
+
+  <!-- 笔记内容 -->
+  <view class="editor-container">
     <input 
       class="title-input" 
-      placeholder="请输入笔记标题..." 
+      placeholder="请输入标题" 
       value="{{note.title}}"
       bindinput="onTitleInput"
-      maxlength="100"
     />
-  </view>
-
-  <!-- 内容输入 -->
-  <view class="content-section">
-    <view class="content-wrapper">
-      <textarea 
-        class="content-textarea" 
-        placeholder="请输入笔记内容..." 
-        value="{{note.content}}"
-        bindinput="onContentInput"
-        maxlength="5000"
-        auto-height
-      />
-      <!-- 功能按钮 -->
-      <view class="feature-btn" bindtap="toggleFeaturePanel">
-        <text class="feature-icon">+</text>
+    
+    <!-- 分类选择器 -->
+    <picker 
+      class="category-picker"
+      bindchange="onCategoryChange" 
+      range="{{categories}}" 
+      range-key="name"
+      value="{{categoryIndex}}"
+    >
+      <view class="picker-content">
+        <text class="picker-label">分类：</text>
+        <text class="picker-value">{{note.category.name || '请选择分类'}}</text>
+        <text class="picker-arrow">▼</text>
       </view>
-    </view>
-  </view>
+    </picker>
 
-  <!-- 分类选择 -->
-  <view class="category-section">
-    <view class="section-title">分类</view>
-    <view class="category-list">
-      <view 
-        wx:for="{{categories}}" 
-        wx:key="index"
-        class="category-item {{note.category === item ? 'active' : ''}}"
-        bindtap="onCategorySelect"
-        data-category="{{item}}"
-      >
-        {{item}}
-      </view>
-    </view>
+    <textarea 
+      class="content-input" 
+      placeholder="请输入内容" 
+      value="{{note.content}}"
+      bindinput="onContentInput"
+      maxlength="-1"
+      auto-height
+    />
   </view>
 
   <!-- 标签输入 -->
@@ -76,44 +76,51 @@
     <view class="btn btn-save" bindtap="onSave">保存</view>
   </view>
 
-  <!-- 功能面板 -->
-  <view class="feature-panel {{showFeaturePanel ? 'show' : ''}}" catchtap="closeFeaturePanel">
-    <view class="feature-panel-content" catchtap="stopPropagation">
-      <view class="feature-grid">
-        <view class="feature-item" bindtap="onGenerateSummary">
-          <view class="feature-item-icon">📝</view>
-          <view class="feature-item-text">生成摘要</view>
-        </view>
-        <view class="feature-item" bindtap="onGenerateMindmap">
-          <view class="feature-item-icon">🗺️</view>
-          <view class="feature-item-text">思维导图</view>
-        </view>
-        <view class="feature-item" bindtap="onTakePhoto">
-          <view class="feature-item-icon">📸</view>
-          <view class="feature-item-text">拍摄</view>
-        </view>
-        <view class="feature-item" bindtap="onChooseImage">
-          <view class="feature-item-icon">🖼️</view>
-          <view class="feature-item-text">照片</view>
-        </view>
-        <view class="feature-item" bindtap="onStartRecord">
-          <view class="feature-item-icon">🎙️</view>
-          <view class="feature-item-text">录音</view>
-        </view>
-        <view class="feature-item" bindtap="onGenerateTable">
-          <view class="feature-item-icon">📊</view>
-          <view class="feature-item-text">表格</view>
-        </view>
-        <view class="feature-item" bindtap="onOCR">
-          <view class="feature-item-icon">📋</view>
-          <view class="feature-item-text">文字识别</view>
-        </view>
-        <view class="feature-item" bindtap="onPolishText">
-          <view class="feature-item-icon">✨</view>
-          <view class="feature-item-text">AI润色</view>
-        </view>
+  <!-- AI功能面板 -->
+  <view class="feature-panel {{showFeaturePanel ? 'show' : ''}}">
+    <view class="feature-list">
+      <view class="feature-item" bindtap="onGenerateSummary">
+        <text class="feature-item-icon">📝</text>
+        <text class="feature-item-text">生成摘要</text>
+      </view>
+      <view class="feature-item" bindtap="onGenerateTags">
+        <text class="feature-item-icon">🏷️</text>
+        <text class="feature-item-text">生成标签</text>
+      </view>
+      <view class="feature-item" bindtap="onGenerateMindmap">
+        <text class="feature-item-icon">🗺️</text>
+        <text class="feature-item-text">思维导图</text>
+      </view>
+      <view class="feature-item" bindtap="onTakePhoto">
+        <text class="feature-item-icon">📸</text>
+        <text class="feature-item-text">拍照</text>
+      </view>
+      <view class="feature-item" bindtap="onChooseImage">
+        <text class="feature-item-icon">🖼️</text>
+        <text class="feature-item-text">选择图片</text>
+      </view>
+      <view class="feature-item" bindtap="onStartRecord">
+        <text class="feature-item-icon">🎤</text>
+        <text class="feature-item-text">录音</text>
+      </view>
+      <view class="feature-item" bindtap="onGenerateTable">
+        <text class="feature-item-icon">📊</text>
+        <text class="feature-item-text">生成表格</text>
+      </view>
+      <view class="feature-item" bindtap="onOCR">
+        <text class="feature-item-icon">📖</text>
+        <text class="feature-item-text">文字识别</text>
+      </view>
+      <view class="feature-item" bindtap="onPolishText">
+        <text class="feature-item-icon">✨</text>
+        <text class="feature-item-text">AI润色</text>
       </view>
     </view>
+  </view>
+
+  <!-- AI功能按钮 -->
+  <view class="feature-btn {{showFeaturePanel ? 'active' : ''}}" bindtap="toggleFeaturePanel">
+    <text class="feature-icon">+</text>
   </view>
 
   <!-- 加载状态 -->
