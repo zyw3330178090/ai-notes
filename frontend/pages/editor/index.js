@@ -13,7 +13,9 @@ Page({
     categories: ['工作', '学习', '生活', '想法', '待办'],
     tagsInput: '',
     loading: false,
-    isEdit: false
+    loadingText: '',
+    isEdit: false,
+    showFeaturePanel: false
   },
 
   onLoad(options) {
@@ -39,19 +41,7 @@ Page({
           this.setData({
             note: res.data.data
           })
-        } else {
-          wx.showToast({
-            title: res.data.message || '获取笔记失败',
-            icon: 'none'
-          })
         }
-      },
-      fail: (err) => {
-        console.error('获取笔记失败:', err)
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
       }
     })
   },
@@ -68,6 +58,190 @@ Page({
     this.setData({
       'note.content': e.detail.value
     })
+  },
+
+  // 切换功能面板
+  toggleFeaturePanel() {
+    this.setData({
+      showFeaturePanel: !this.data.showFeaturePanel
+    })
+  },
+
+  // 关闭功能面板
+  closeFeaturePanel() {
+    this.setData({
+      showFeaturePanel: false
+    })
+  },
+
+  // 阻止冒泡
+  stopPropagation() {
+    return
+  },
+
+  // 生成摘要
+  onGenerateSummary() {
+    const { note } = this.data
+    if (!note.content) {
+      wx.showToast({
+        title: '请先输入笔记内容',
+        icon: 'none'
+      })
+      return
+    }
+
+    this.setData({ 
+      loading: true,
+      loadingText: '正在生成摘要...',
+      showFeaturePanel: false
+    })
+
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/summary`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        content: note.content
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          wx.showModal({
+            title: '笔记摘要',
+            content: res.data.data.summary,
+            showCancel: false
+          })
+        } else {
+          wx.showToast({
+            title: res.data.error || '生成摘要失败',
+            icon: 'none'
+          })
+        }
+      },
+      fail: () => {
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
+      },
+      complete: () => {
+        this.setData({ 
+          loading: false,
+          loadingText: ''
+        })
+      }
+    })
+  },
+
+  // 生成思维导图（待实现）
+  onGenerateMindmap() {
+    wx.showToast({
+      title: '功能开发中',
+      icon: 'none'
+    })
+    this.setData({ showFeaturePanel: false })
+  },
+
+  // 拍摄照片
+  onTakePhoto() {
+    this.setData({ showFeaturePanel: false })
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['camera'],
+      success: (res) => {
+        // 处理拍摄的照片
+        const tempFilePath = res.tempFiles[0].tempFilePath
+        // TODO: 上传图片到服务器并插入笔记
+        console.log('拍摄的照片:', tempFilePath)
+      }
+    })
+  },
+
+  // 选择照片
+  onChooseImage() {
+    this.setData({ showFeaturePanel: false })
+    wx.chooseMedia({
+      count: 9,
+      mediaType: ['image'],
+      sourceType: ['album'],
+      success: (res) => {
+        // 处理选择的照片
+        const tempFiles = res.tempFiles
+        // TODO: 上传图片到服务器并插入笔记
+        console.log('选择的照片:', tempFiles)
+      }
+    })
+  },
+
+  // 开始录音
+  onStartRecord() {
+    this.setData({ showFeaturePanel: false })
+    // TODO: 实现录音功能
+    wx.showToast({
+      title: '功能开发中',
+      icon: 'none'
+    })
+  },
+
+  // 生成表格
+  onGenerateTable() {
+    this.setData({ showFeaturePanel: false })
+    // TODO: 实现表格生成功能
+    wx.showToast({
+      title: '功能开发中',
+      icon: 'none'
+    })
+  },
+
+  // 文字识别
+  onOCR() {
+    this.setData({ showFeaturePanel: false })
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      success: (res) => {
+        // TODO: 实现OCR功能
+        console.log('待识别的图片:', res.tempFiles[0].tempFilePath)
+        wx.showToast({
+          title: '功能开发中',
+          icon: 'none'
+        })
+      }
+    })
+  },
+
+  // AI润色
+  onPolishText() {
+    const { note } = this.data
+    if (!note.content) {
+      wx.showToast({
+        title: '请先输入笔记内容',
+        icon: 'none'
+      })
+      return
+    }
+
+    this.setData({ 
+      loading: true,
+      loadingText: '正在润色文本...',
+      showFeaturePanel: false
+    })
+
+    // TODO: 实现AI润色功能
+    setTimeout(() => {
+      this.setData({ 
+        loading: false,
+        loadingText: ''
+      })
+      wx.showToast({
+        title: '功能开发中',
+        icon: 'none'
+      })
+    }, 1000)
   },
 
   // 分类选择
@@ -92,11 +266,10 @@ Page({
 
     const newTags = tagsInput.trim().split(',').map(tag => tag.trim()).filter(tag => tag)
     const existingTags = note.tags ? note.tags.split(',') : []
-    const allTags = [...existingTags, ...newTags]
-    const uniqueTags = [...new Set(allTags)]
+    const allTags = [...new Set([...existingTags, ...newTags])]
 
     this.setData({
-      'note.tags': uniqueTags.join(','),
+      'note.tags': allTags.join(','),
       tagsInput: ''
     })
   },
@@ -126,7 +299,10 @@ Page({
       return
     }
 
-    this.setData({ loading: true })
+    this.setData({ 
+      loading: true,
+      loadingText: '保存中...'
+    })
 
     const url = isEdit 
       ? `${app.globalData.baseUrl}/notes/${noteId}`
@@ -148,8 +324,6 @@ Page({
         tags: note.tags
       },
       success: (res) => {
-        this.setData({ loading: false })
-        
         if (res.statusCode === 200 || res.statusCode === 201) {
           wx.showToast({
             title: isEdit ? '更新成功' : '创建成功',
@@ -169,10 +343,15 @@ Page({
       },
       fail: (err) => {
         console.error('保存笔记失败:', err)
-        this.setData({ loading: false })
         wx.showToast({
           title: '网络错误',
           icon: 'none'
+        })
+      },
+      complete: () => {
+        this.setData({ 
+          loading: false,
+          loadingText: ''
         })
       }
     })
@@ -189,14 +368,5 @@ Page({
         }
       }
     })
-  },
-
-  // 页面卸载前检查是否有未保存的内容
-  onUnload() {
-    const { note, isEdit } = this.data
-    if (!isEdit && (note.title || note.content)) {
-      // 如果是新建笔记且有内容，可以提示用户
-      console.log('页面卸载，可能有未保存的内容')
-    }
   }
 })

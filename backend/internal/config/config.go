@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-var Config struct {
+var Config = struct {
 	Server struct {
 		Port int    `mapstructure:"port"`
 		Mode string `mapstructure:"mode"`
@@ -30,9 +30,26 @@ var Config struct {
 		Secret string `mapstructure:"secret"`
 		Expire int    `mapstructure:"expire"`
 	} `mapstructure:"jwt"`
-}
 
-// InitConfig 初始化配置
+	AI struct {
+		Provider string `mapstructure:"provider"`
+		Aliyun   struct {
+			BaseURL     string  `mapstructure:"baseUrl"`
+			APIKey      string  `mapstructure:"apiKey"`
+			Model       string  `mapstructure:"model"`
+			MaxTokens   int     `mapstructure:"maxTokens"`
+			Temperature float64 `mapstructure:"temperature"`
+		} `mapstructure:"aliyun"`
+		OpenAI struct {
+			BaseURL     string  `mapstructure:"baseUrl"`
+			APIKey      string  `mapstructure:"apiKey"`
+			Model       string  `mapstructure:"model"`
+			MaxTokens   int     `mapstructure:"maxTokens"`
+			Temperature float64 `mapstructure:"temperature"`
+		} `mapstructure:"openai"`
+	} `mapstructure:"ai"`
+}{}
+
 func InitConfig() {
 	viper.SetConfigName("config")
 	viper.SetConfigType("yaml")

@@ -4,15 +4,22 @@ import (
 	"errors"
 	"time"
 
+	"ainotes/internal/config"
 	"ainotes/internal/model"
-	"ainotes/pkg/database"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
-type UserService struct{}
+type UserService struct {
+	db *gorm.DB
+}
+
+// NewUserService 创建用户服务实例
+func NewUserService(db *gorm.DB) *UserService {
+	return &UserService{db: db}
+}
 
 // RegisterRequest 注册请求
 type RegisterRequest struct {
@@ -36,7 +43,7 @@ type LoginResponse struct {
 func (s *UserService) Register(req *RegisterRequest) error {
 	// 检查用户名是否已存在
 	var existUser model.User
-	result := database.DB.Where("username = ?", req.Username).First(&existUser)
+	result := s.db.Where("username = ?", req.Username).First(&existUser)
 	if result.Error != nil && !errors.Is(result.Error, gorm.ErrRecordNotFound) {
 		return result.Error
 	}
@@ -56,7 +63,7 @@ func (s *UserService) Register(req *RegisterRequest) error {
 		Password: string(hashedPassword),
 	}
 
-	if err := database.DB.Create(&user).Error; err != nil {
+	if err := s.db.Create(&user).Error; err != nil {
 		return err
 	}
 
@@ -66,7 +73,7 @@ func (s *UserService) Register(req *RegisterRequest) error {
 // Login 用户登录
 func (s *UserService) Login(req *LoginRequest) (*LoginResponse, error) {
 	var user model.User
-	if err := database.DB.Where("username = ?", req.Username).First(&user).Error; err != nil {
+	if err := s.db.Where("username = ?", req.Username).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("用户不存在")
 		}
@@ -93,7 +100,7 @@ func (s *UserService) Login(req *LoginRequest) (*LoginResponse, error) {
 // GetUserByID 根据ID获取用户信息
 func (s *UserService) GetUserByID(id uint) (*model.User, error) {
 	var user model.User
-	if err := database.DB.First(&user, id).Error; err != nil {
+	if err := s.db.First(&user, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("用户不存在")
 		}
@@ -106,9 +113,9 @@ func (s *UserService) GetUserByID(id uint) (*model.User, error) {
 func (s *UserService) generateToken(userID uint) (string, error) {
 	claims := jwt.MapClaims{
 		"user_id": userID,
-		"exp":     time.Now().Add(time.Hour * 24 * 7).Unix(), // 7天过期
+		"exp":     time.Now().Add(time.Duration(config.Config.JWT.Expire) * time.Second).Unix(),
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte("your-secret-key")) // 使用配置文件中的密钥
+	return token.SignedString([]byte(config.Config.JWT.Secret))
 }

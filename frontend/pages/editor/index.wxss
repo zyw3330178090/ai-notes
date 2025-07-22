@@ -30,12 +30,115 @@
   box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.1);
 }
 
+.content-wrapper {
+  position: relative;
+  display: flex;
+}
+
 .content-textarea {
+  flex: 1;
   font-size: 28rpx;
   color: #666;
   line-height: 1.6;
-  width: 100%;
   min-height: 300rpx;
+  padding-right: 100rpx;
+}
+
+/* 功能按钮 */
+.feature-btn {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 80rpx;
+  height: 80rpx;
+  background: #f0f9ff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 20rpx rgba(18, 150, 219, 0.2);
+  transition: all 0.3s;
+}
+
+.feature-btn:active {
+  transform: scale(0.95);
+}
+
+.feature-icon {
+  font-size: 48rpx;
+  color: #1296db;
+  font-weight: bold;
+}
+
+/* 功能面板 */
+.feature-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  visibility: hidden;
+  opacity: 0;
+  transition: all 0.3s;
+}
+
+.feature-panel.show {
+  visibility: visible;
+  opacity: 1;
+}
+
+.feature-panel-content {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: white;
+  border-radius: 30rpx 30rpx 0 0;
+  padding: 40rpx 30rpx;
+  transform: translateY(100%);
+  transition: all 0.3s;
+}
+
+.feature-panel.show .feature-panel-content {
+  transform: translateY(0);
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 30rpx;
+  padding: 20rpx 0;
+}
+
+.feature-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.feature-item-icon {
+  width: 100rpx;
+  height: 100rpx;
+  background: #f5f5f5;
+  border-radius: 25rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  transition: all 0.3s;
+}
+
+.feature-item:active .feature-item-icon {
+  transform: scale(0.9);
+  background: #e5e5e5;
+}
+
+.feature-item-text {
+  font-size: 24rpx;
+  color: #666;
 }
 
 /* 分类选择 */

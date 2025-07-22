@@ -63,11 +63,13 @@ func main() {
 	})
 
 	// 创建服务实例
+	userService := service.NewUserService(database.DB)
 	noteService := service.NewNoteService(database.DB)
 
 	// 创建API处理器
-	userHandler := api.NewUserHandler()
+	userHandler := api.NewUserHandler(userService)
 	noteHandler := api.NewNoteHandler(noteService)
+	aiHandler := api.NewAIHandler()
 
 	// 注册路由
 	v1 := r.Group("/api/v1")
@@ -91,6 +93,11 @@ func main() {
 			auth.DELETE("/notes/:id", noteHandler.DeleteNote)                     // 删除笔记
 			auth.GET("/notes/search", noteHandler.SearchNotes)                    // 搜索笔记
 			auth.GET("/notes/category/:category", noteHandler.GetNotesByCategory) // 根据分类获取笔记
+
+			// AI相关
+			auth.POST("/ai/summary", aiHandler.GenerateSummary) // 生成笔记摘要
+			auth.POST("/ai/tags", aiHandler.GenerateTags)       // 生成笔记标签
+			auth.POST("/ai/chat", aiHandler.Chat)               // AI聊天
 		}
 	}
 

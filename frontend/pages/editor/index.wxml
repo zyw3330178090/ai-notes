@@ -13,14 +13,20 @@
 
   <!-- 内容输入 -->
   <view class="content-section">
-    <textarea 
-      class="content-textarea" 
-      placeholder="请输入笔记内容..." 
-      value="{{note.content}}"
-      bindinput="onContentInput"
-      maxlength="5000"
-      auto-height
-    />
+    <view class="content-wrapper">
+      <textarea 
+        class="content-textarea" 
+        placeholder="请输入笔记内容..." 
+        value="{{note.content}}"
+        bindinput="onContentInput"
+        maxlength="5000"
+        auto-height
+      />
+      <!-- 功能按钮 -->
+      <view class="feature-btn" bindtap="toggleFeaturePanel">
+        <text class="feature-icon">+</text>
+      </view>
+    </view>
   </view>
 
   <!-- 分类选择 -->
@@ -70,11 +76,51 @@
     <view class="btn btn-save" bindtap="onSave">保存</view>
   </view>
 
+  <!-- 功能面板 -->
+  <view class="feature-panel {{showFeaturePanel ? 'show' : ''}}" catchtap="closeFeaturePanel">
+    <view class="feature-panel-content" catchtap="stopPropagation">
+      <view class="feature-grid">
+        <view class="feature-item" bindtap="onGenerateSummary">
+          <view class="feature-item-icon">📝</view>
+          <view class="feature-item-text">生成摘要</view>
+        </view>
+        <view class="feature-item" bindtap="onGenerateMindmap">
+          <view class="feature-item-icon">🗺️</view>
+          <view class="feature-item-text">思维导图</view>
+        </view>
+        <view class="feature-item" bindtap="onTakePhoto">
+          <view class="feature-item-icon">📸</view>
+          <view class="feature-item-text">拍摄</view>
+        </view>
+        <view class="feature-item" bindtap="onChooseImage">
+          <view class="feature-item-icon">🖼️</view>
+          <view class="feature-item-text">照片</view>
+        </view>
+        <view class="feature-item" bindtap="onStartRecord">
+          <view class="feature-item-icon">🎙️</view>
+          <view class="feature-item-text">录音</view>
+        </view>
+        <view class="feature-item" bindtap="onGenerateTable">
+          <view class="feature-item-icon">📊</view>
+          <view class="feature-item-text">表格</view>
+        </view>
+        <view class="feature-item" bindtap="onOCR">
+          <view class="feature-item-icon">📋</view>
+          <view class="feature-item-text">文字识别</view>
+        </view>
+        <view class="feature-item" bindtap="onPolishText">
+          <view class="feature-item-icon">✨</view>
+          <view class="feature-item-text">AI润色</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
   <!-- 加载状态 -->
   <view wx:if="{{loading}}" class="loading-overlay">
     <view class="loading-content">
       <view class="loading-spinner"></view>
-      <text>保存中...</text>
+      <text>{{loadingText || '加载中...'}}</text>
     </view>
   </view>
 </view>

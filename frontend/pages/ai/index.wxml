@@ -1,2 +1,69 @@
 <!--pages/ai/index.wxml-->
-<text>pages/ai/index.wxml</text>
+<view class="container">
+  <!-- 聊天记录 -->
+  <scroll-view 
+    class="chat-container" 
+    scroll-y="true" 
+    scroll-into-view="{{scrollToMessage}}"
+    bindscrolltoupper="onScrollToUpper"
+  >
+    <view class="messages">
+      <!-- 欢迎消息 -->
+      <view class="message system">
+        <view class="message-content">
+          你好！我是你的AI助手。我可以：
+          1. 帮你总结笔记内容
+          2. 为笔记生成标签
+          3. 回答你的问题
+          4. 提供写作建议
+        </view>
+      </view>
+
+      <!-- 消息列表 -->
+      <view 
+        wx:for="{{messages}}" 
+        wx:key="id"
+        class="message {{item.role === 'user' ? 'user' : 'assistant'}}"
+        id="msg-{{index}}"
+      >
+        <view class="avatar">
+          <view class="avatar-icon">{{item.role === 'user' ? '👤' : '🤖'}}</view>
+        </view>
+        <view class="message-content">{{item.content}}</view>
+      </view>
+
+      <!-- 加载状态 -->
+      <view class="message assistant" wx:if="{{loading}}">
+        <view class="avatar">
+          <view class="avatar-icon">🤖</view>
+        </view>
+        <view class="message-content">
+          <view class="typing-indicator">
+            <view class="dot"></view>
+            <view class="dot"></view>
+            <view class="dot"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 输入区域 -->
+  <view class="input-container">
+    <view class="input-wrapper">
+      <textarea
+        class="input"
+        placeholder="输入你的问题..."
+        value="{{inputValue}}"
+        bindinput="onInput"
+        auto-height
+        maxlength="1000"
+        show-confirm-bar="{{false}}"
+        cursor-spacing="20"
+      />
+      <view class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
+        发送
+      </view>
+    </view>
+  </view>
+</view>

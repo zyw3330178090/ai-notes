@@ -14,9 +14,9 @@ type UserHandler struct {
 	userService *service.UserService
 }
 
-func NewUserHandler() *UserHandler {
+func NewUserHandler(userService *service.UserService) *UserHandler {
 	return &UserHandler{
-		userService: &service.UserService{},
+		userService: userService,
 	}
 }
 
@@ -105,7 +105,6 @@ func (h *UserHandler) GetUserInfo(c *gin.Context) {
 		return
 	}
 
-	// 类型断言已经在中间件中处理，这里可以安全地使用
 	user, err := h.userService.GetUserByID(userID.(uint))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -117,7 +116,7 @@ func (h *UserHandler) GetUserInfo(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
-		"message": "获取成功",
+		"message": "获取用户信息成功",
 		"data":    user,
 	})
 }
