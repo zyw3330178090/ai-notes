@@ -156,6 +156,31 @@ func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 	return response.Choices[0].Message.Content, nil
 }
 
+// Polish 润色文本
+func (s *AIService) Polish(content string) (string, error) {
+	messages := []ChatMessage{
+		{
+			Role:    "system",
+			Content: "你是一个专业的文字润色助手。请对输入的文本进行优化，遵循以下原则：\n1. 保持原文的核心意思和专业术语不变\n2. 改善语言表达的准确性和专业性\n3. 提高文字的可读性和流畅度\n4. 保持语言风格的一致性\n5. 纠正不恰当的表达",
+		},
+		{
+			Role:    "user",
+			Content: content,
+		},
+	}
+
+	response, err := s.chatCompletion(messages, 0.7, 1000)
+	if err != nil {
+		return "", err
+	}
+
+	if len(response.Choices) == 0 {
+		return "", errors.New("no polished text generated")
+	}
+
+	return response.Choices[0].Message.Content, nil
+}
+
 // chatCompletion 调用AI聊天接口
 func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, maxTokens int) (*ChatResponse, error) {
 	startTime := time.Now()

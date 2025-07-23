@@ -123,3 +123,34 @@ func (h *AIHandler) Chat(c *gin.Context) {
 		},
 	})
 }
+
+// Polish 润色文本
+func (h *AIHandler) Polish(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "未授权"})
+		return
+	}
+
+	var req struct {
+		Content string `json:"content" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求参数错误"})
+		return
+	}
+
+	polished, err := h.aiService.Polish(req.Content)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "润色文本失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "润色成功",
+		"data": gin.H{
+			"content": polished,
+		},
+	})
+}

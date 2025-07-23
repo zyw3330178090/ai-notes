@@ -5,21 +5,15 @@ Page({
   data: {
     notes: [],
     categories: [],
-    selectedCategory: null,
-    searchKeyword: '',
+    selectedCategoryId: null,
     page: 1,
     pageSize: 10,
     hasMore: true,
     loading: false,
-    refreshing: false,
-    showCategoryMenu: false,
-    showCategoryModal: false,
-    showDeleteModal: false,
-    categoryName: '',
-    editingCategory: null,
-    selectedTargetCategory: null,
-    targetCategories: [],
-    deleteOption: 'move'
+    loadingText: '',
+    showSearch: false,
+    searchKeyword: '',
+    searchDebounceTimer: null
   },
 
   onLoad() {
@@ -28,20 +22,13 @@ Page({
   },
 
   onShow() {
-    // 检查是否需要刷新
-    const app = getApp()
+    // 如果需要刷新笔记列表
     if (app.globalData.needRefreshNotes) {
-      this.setData({
-        page: 1,
-        notes: []
-      }, () => {
-        this.loadNotes()
-      })
-      app.globalData.needRefreshNotes = false
-    }
-    if (app.globalData.needRefreshCategories) {
+      this.setData({ page: 1, notes: [] })
+      // 重新加载分类列表和笔记列表
       this.loadCategories()
-      app.globalData.needRefreshCategories = false
+      this.loadNotes()
+      app.globalData.needRefreshNotes = false
     }
   },
 
@@ -99,7 +86,7 @@ Page({
 
   // 加载笔记列表
   loadNotes() {
-    const { page, pageSize, selectedCategory, searchKeyword } = this.data
+    const { page, pageSize, selectedCategoryId, searchKeyword } = this.data
     
     this.setData({ loading: true })
     
@@ -110,8 +97,8 @@ Page({
     }
 
     // 如果选择了分类，添加分类ID
-    if (selectedCategory) {
-      data.category_id = selectedCategory
+    if (selectedCategoryId) {
+      data.category_id = selectedCategoryId
     }
 
     // 如果有搜索关键词，添加到请求参数
@@ -159,7 +146,7 @@ Page({
   onCategoryTap(e) {
     const categoryId = parseInt(e.currentTarget.dataset.id)
     this.setData({
-      selectedCategory: categoryId || null,  // 如果是0，则设置为null
+      selectedCategoryId: categoryId || null,  // 如果是0，则设置为null
       page: 1,
       notes: [],
       hasMore: true,
@@ -310,8 +297,8 @@ Page({
             icon: 'success'
           })
           // 如果删除的是当前选中的分类，重置选中状态
-          if (this.data.selectedCategory === editingCategory.id) {
-            this.setData({ selectedCategory: null })
+          if (this.data.selectedCategoryId === editingCategory.id) {
+            this.setData({ selectedCategoryId: null })
           }
           this.loadCategories()
           this.loadNotes()
@@ -373,7 +360,7 @@ Page({
     const note = e.currentTarget.dataset.note
     wx.showModal({
       title: '确认删除',
-      content: '确定要删除该笔记吗？',
+      content: '确定要删除这条笔记吗？',
       success: (res) => {
         if (res.confirm) {
           wx.request({
@@ -384,18 +371,29 @@ Page({
             },
             success: (res) => {
               if (res.statusCode === 200) {
+                // 从列表中移除该笔记
+                const notes = this.data.notes.filter(n => n.id !== note.id)
+                this.setData({ notes })
+                
+                // 重新加载分类列表以更新数量
+                this.loadCategories()
+
                 wx.showToast({
                   title: '删除成功',
                   icon: 'success'
                 })
-                this.setData({
-                  page: 1,
-                  notes: [],
-                  hasMore: true
-                }, () => {
-                  this.loadNotes()
+              } else {
+                wx.showToast({
+                  title: res.data.error || '删除失败',
+                  icon: 'none'
                 })
               }
+            },
+            fail: () => {
+              wx.showToast({
+                title: '网络错误',
+                icon: 'none'
+              })
             }
           })
         }

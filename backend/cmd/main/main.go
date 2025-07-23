@@ -43,6 +43,7 @@ func main() {
 	aiService := service.NewAIService()
 	mindMapService := service.NewMindMapService(aiService)
 	categoryService := service.NewCategoryService(database.DB)
+	uploadService := service.NewUploadService()
 
 	// 初始化处理器
 	userHandler := api.NewUserHandler(userService)
@@ -50,10 +51,14 @@ func main() {
 	aiHandler := api.NewAIHandler(aiService)
 	mindMapHandler := api.NewMindMapHandler(mindMapService)
 	categoryHandler := api.NewCategoryHandler(categoryService)
+	uploadHandler := api.NewUploadHandler(uploadService)
 
 	// 设置路由
 	r := gin.Default()
 	r.Use(middleware.Cors())
+
+	// 静态文件服务
+	r.Static("/uploads", "./uploads")
 
 	v1 := r.Group("/api/v1")
 	{
@@ -76,6 +81,7 @@ func main() {
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)
 			auth.POST("/ai/tags", aiHandler.GenerateTags)
 			auth.POST("/ai/chat", aiHandler.Chat)
+			auth.POST("/ai/polish", aiHandler.Polish)
 
 			// 思维导图相关
 			auth.POST("/mindmap", mindMapHandler.GenerateMindMap)
@@ -85,6 +91,9 @@ func main() {
 			auth.POST("/categories", categoryHandler.CreateCategory)
 			auth.PUT("/categories/:id", categoryHandler.UpdateCategory)
 			auth.DELETE("/categories/:id", categoryHandler.DeleteCategory)
+
+			// 文件上传相关
+			auth.POST("/upload/image", uploadHandler.UploadImage)
 		}
 	}
 
