@@ -1,8 +1,11 @@
 .container {
-  height: 100vh;
+  min-height: 100vh;
+  padding: 40rpx;
+  background-color: #ffffff;
   display: flex;
   flex-direction: column;
-  background-color: #f5f5f5;
+  align-items: center;
+  justify-content: center;
 }
 
 .header {
