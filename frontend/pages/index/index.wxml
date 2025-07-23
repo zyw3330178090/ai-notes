@@ -18,12 +18,12 @@
   <!-- 分类栏 -->
   <scroll-view class="category-bar" scroll-x="true" enhanced="true" show-scrollbar="false">
     <view class="category-list">
-      <view class="category-item {{!selectedCategory ? 'active' : ''}}" bindtap="onCategoryTap" data-id="0">
+      <view class="category-item {{!selectedCategoryId ? 'active' : ''}}" bindtap="onCategoryTap" data-id="0">
         <text>全部</text>
       </view>
       <block wx:for="{{categories}}" wx:key="id">
         <view 
-          class="category-item {{selectedCategory === item.id ? 'active' : ''}}"
+          class="category-item {{selectedCategoryId === item.id ? 'active' : ''}}"
           bindtap="onCategoryTap"
           bindlongpress="onCategoryLongPress"
           data-id="{{item.id}}"
@@ -118,10 +118,10 @@
       <view class="modal-options">
         <radio-group bindchange="onDeleteOptionChange">
           <label class="radio-item">
-            <radio value="move" checked="{{true}}"/>移动笔记到其他分类
+            <radio value="delete" checked="{{true}}"/>同时删除该分类下的所有笔记
           </label>
           <label class="radio-item">
-            <radio value="delete"/>同时删除该分类下的所有笔记
+            <radio value="move"/>移动笔记到其他分类
           </label>
         </radio-group>
       </view>

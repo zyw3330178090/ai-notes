@@ -8,8 +8,11 @@ import (
 
 var Config = struct {
 	Server struct {
-		Port int    `mapstructure:"port"`
-		Mode string `mapstructure:"mode"`
+		Port         int      `mapstructure:"port"`
+		Mode         string   `mapstructure:"mode"`
+		UploadDir    string   `mapstructure:"upload_dir"`
+		MaxFileSize  int      `mapstructure:"max_file_size"`
+		AllowedTypes []string `mapstructure:"allowed_types"`
 	} `mapstructure:"server"`
 
 	Database struct {
