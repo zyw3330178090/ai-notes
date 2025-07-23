@@ -1,1 +1,0 @@
-Couldn't find the requested file /ec-canvas.js in echarts-for-weixin.
