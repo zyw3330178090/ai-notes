@@ -47,6 +47,9 @@
     refresher-enabled="{{true}}"
     refresher-triggered="{{refreshing}}"
     bindrefresherrefresh="onRefresh"
+    enhanced="{{true}}"
+    bounces="{{true}}"
+    show-scrollbar="{{true}}"
   >
     <block wx:for="{{notes}}" wx:key="id">
       <view class="note-item" bindtap="onNoteTap" data-note="{{item}}">

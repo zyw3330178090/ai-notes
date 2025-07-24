@@ -3,20 +3,30 @@ const app = getApp()
 
 Page({
   data: {
-    notes: [],
     categories: [],
-    selectedCategoryId: null,
+    notes: [],
+    currentCategory: null,
     page: 1,
     pageSize: 10,
     hasMore: true,
-    loading: false,
-    loadingText: '',
-    showSearch: false,
-    searchKeyword: '',
-    searchDebounceTimer: null
+    keyword: '',
+    showCategoryModal: false,
+    categoryName: '',
+    editingCategory: null,
+    refreshing: false // 新增下拉刷新状态
   },
 
   onLoad() {
+    // 检查登录状态
+    const token = wx.getStorageSync('token')
+    if (!token) {
+      wx.redirectTo({
+        url: '/pages/login/index'
+      })
+      return
+    }
+    app.globalData.token = token
+    
     this.loadCategories()
     this.loadNotes()
   },
@@ -53,7 +63,7 @@ Page({
   // 搜索输入
   onSearchInput(e) {
     this.setData({
-      searchKeyword: e.detail.value
+      keyword: e.detail.value
     })
   },
 
@@ -78,32 +88,39 @@ Page({
       },
       success: (res) => {
         if (res.statusCode === 200) {
-          this.setData({ categories: res.data.data })
+          this.setData({
+            categories: res.data.data || []
+          })
+        } else {
+          console.error('加载分类失败:', res)
+          wx.showToast({
+            title: '加载分类失败',
+            icon: 'none'
+          })
         }
+      },
+      fail: (error) => {
+        console.error('加载分类失败:', error)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
       }
     })
   },
 
   // 加载笔记列表
   loadNotes() {
-    const { page, pageSize, selectedCategoryId, searchKeyword } = this.data
-    
-    this.setData({ loading: true })
-    
-    let url = `${app.globalData.baseUrl}/notes`
-    let data = {
-      page,
-      page_size: pageSize
-    }
+    if (!this.data.hasMore) return
 
-    // 如果选择了分类，添加分类ID
-    if (selectedCategoryId) {
-      data.category_id = selectedCategoryId
+    let url = `${app.globalData.baseUrl}/notes?page=${this.data.page}&page_size=${this.data.pageSize}`
+    
+    if (this.data.currentCategory) {
+      url += `&category_id=${this.data.currentCategory.id}`
     }
-
-    // 如果有搜索关键词，添加到请求参数
-    if (searchKeyword) {
-      data.keyword = searchKeyword
+    
+    if (this.data.keyword) {
+      url += `&keyword=${encodeURIComponent(this.data.keyword)}`
     }
 
     wx.request({
@@ -112,23 +129,27 @@ Page({
       header: {
         'Authorization': `Bearer ${app.globalData.token}`
       },
-      data,
       success: (res) => {
         if (res.statusCode === 200) {
-          const { notes, total } = res.data.data
-          // 格式化时间
-          const formattedNotes = notes.map(note => ({
-            ...note,
-            updated_at: this.formatTime(note.updated_at)
-          }))
+          const { notes = [], total = 0 } = res.data.data || {}
           this.setData({
-            notes: page === 1 ? formattedNotes : [...this.data.notes, ...formattedNotes],
-            hasMore: notes.length === pageSize
+            notes: this.data.page === 1 ? notes : [...this.data.notes, ...notes],
+            hasMore: this.data.notes.length < total
+          })
+        } else {
+          console.error('加载笔记失败:', res)
+          wx.showToast({
+            title: '加载笔记失败',
+            icon: 'none'
           })
         }
       },
-      complete: () => {
-        this.setData({ loading: false })
+      fail: (error) => {
+        console.error('加载笔记失败:', error)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
       }
     })
   },
@@ -146,11 +167,11 @@ Page({
   onCategoryTap(e) {
     const categoryId = parseInt(e.currentTarget.dataset.id)
     this.setData({
-      selectedCategoryId: categoryId || null,  // 如果是0，则设置为null
+      currentCategory: categoryId || null,  // 如果是0，则设置为null
       page: 1,
       notes: [],
       hasMore: true,
-      searchKeyword: ''  // 清空搜索关键词
+      keyword: ''  // 清空搜索关键词
     }, () => {
       this.loadNotes()
     })
@@ -297,8 +318,8 @@ Page({
             icon: 'success'
           })
           // 如果删除的是当前选中的分类，重置选中状态
-          if (this.data.selectedCategoryId === editingCategory.id) {
-            this.setData({ selectedCategoryId: null })
+          if (this.data.currentCategory === editingCategory.id) {
+            this.setData({ currentCategory: null })
           }
           this.loadCategories()
           this.loadNotes()
@@ -433,5 +454,25 @@ Page({
 
     // 超过30天显示具体日期
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  },
+
+  // 下拉刷新
+  onRefresh() {
+    this.setData({
+      refreshing: true,
+      page: 1,
+      notes: [],
+      hasMore: true
+    }, () => {
+      // 同时刷新分类和笔记列表
+      Promise.all([
+        this.loadCategories(),
+        this.loadNotes()
+      ]).finally(() => {
+        this.setData({
+          refreshing: false
+        })
+      })
+    })
   }
 })

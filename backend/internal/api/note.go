@@ -42,6 +42,27 @@ func (h *NoteHandler) CreateNote(c *gin.Context) {
 	})
 }
 
+// CreateNoteFromURL 从URL创建笔记
+func (h *NoteHandler) CreateNoteFromURL(c *gin.Context) {
+	var req service.CreateNoteFromURLRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的请求参数"})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+	note, err := h.noteService.CreateNoteFromURL(userID, &req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "创建成功",
+		"data":    note,
+	})
+}
+
 // GetNotes 获取笔记列表
 func (h *NoteHandler) GetNotes(c *gin.Context) {
 	userID := middleware.GetUserID(c)

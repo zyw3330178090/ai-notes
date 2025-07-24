@@ -2,139 +2,104 @@
 const app = getApp()
 
 Page({
-  data: {
-    username: '',
-    password: '',
-    isRegister: false
-  },
+  data: {},
 
-  // 切换注册/登录模式
-  toggleMode() {
-    this.setData({
-      isRegister: !this.data.isRegister,
-      username: '',
-      password: ''
-    })
-  },
-
-  // 用户名输入
-  onUsernameInput(e) {
-    this.setData({
-      username: e.detail.value
-    })
-  },
-
-  // 密码输入
-  onPasswordInput(e) {
-    this.setData({
-      password: e.detail.value
-    })
-  },
-
-  // 登录
-  onLogin() {
-    const { username, password } = this.data
-    
-    if (!username || !password) {
-      wx.showToast({
-        title: '请输入用户名和密码',
-        icon: 'none'
+  onLoad() {
+    // 检查是否已登录
+    const token = wx.getStorageSync('token')
+    if (token) {
+      wx.switchTab({
+        url: '/pages/index/index'
       })
-      return
     }
+  },
 
-    wx.request({
-      url: `${app.globalData.baseUrl}/login`,
-      method: 'POST',
-      data: {
-        username,
-        password
-      },
+  // 微信登录
+  wechatLogin() {
+    console.log('开始登录流程')
+    wx.showLoading({
+      title: '登录中...',
+    })
+
+    // 获取用户登录凭证
+    wx.login({
       success: (res) => {
-        if (res.statusCode === 200) {
-          // 保存token和用户信息
-          app.globalData.token = res.data.data.token
-          app.globalData.userInfo = res.data.data.user
-          
-          // 跳转到首页
-          wx.switchTab({
-            url: '/pages/index/index'
+        console.log('wx.login 成功:', res)
+        if (res.code) {
+          const requestUrl = `${app.globalData.baseUrl}/wechat/login`
+          console.log('请求URL:', requestUrl)
+          console.log('baseUrl:', app.globalData.baseUrl)
+
+          wx.request({
+            url: requestUrl,
+            method: 'POST',
+            header: {
+              'Content-Type': 'application/json'
+            },
+            data: {
+              code: res.code,
+              username: '微信用户',
+              avatar: '/assets/images/default-avatar.png'
+            },
+            success: (loginRes) => {
+              wx.hideLoading()
+              console.log('登录响应:', loginRes)
+              if (loginRes.statusCode === 200 && loginRes.data.code === 200) {
+                const { token, user } = loginRes.data.data
+                // 保存token和用户信息
+                wx.setStorageSync('token', token)
+                wx.setStorageSync('userInfo', user)
+                // 设置全局数据
+                app.globalData.token = token
+                app.globalData.userInfo = user
+                
+                wx.showToast({
+                  title: '登录成功',
+                  icon: 'success',
+                  duration: 1500,
+                  success: () => {
+                    // 延迟跳转，让用户看到成功提示
+                    setTimeout(() => {
+                      wx.switchTab({
+                        url: '/pages/index/index'
+                      })
+                    }, 1500)
+                  }
+                })
+              } else {
+                wx.showToast({
+                  title: loginRes.data.message || '登录失败',
+                  icon: 'none'
+                })
+              }
+            },
+            fail: (error) => {
+              console.error('请求失败:', error)
+              console.error('请求URL:', requestUrl)
+              wx.hideLoading()
+              wx.showToast({
+                title: '网络错误',
+                icon: 'none'
+              })
+            }
           })
         } else {
+          console.error('wx.login 失败:', res)
+          wx.hideLoading()
           wx.showToast({
-            title: res.data.error || '登录失败',
+            title: '登录失败',
             icon: 'none'
           })
         }
       },
-      fail: () => {
+      fail: (error) => {
+        console.error('wx.login 调用失败:', error)
+        wx.hideLoading()
         wx.showToast({
           title: '网络错误',
           icon: 'none'
         })
       }
     })
-  },
-
-  // 注册
-  onRegister() {
-    const { username, password } = this.data
-    
-    if (!username || !password) {
-      wx.showToast({
-        title: '请输入用户名和密码',
-        icon: 'none'
-      })
-      return
-    }
-
-    if (password.length < 6) {
-      wx.showToast({
-        title: '密码至少6位',
-        icon: 'none'
-      })
-      return
-    }
-
-    wx.request({
-      url: `${app.globalData.baseUrl}/register`,  // 修改这里，移除user前缀
-      method: 'POST',
-      data: {
-        username,
-        password
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          wx.showToast({
-            title: '注册成功',
-            icon: 'success'
-          })
-          // 切换到登录模式
-          this.setData({
-            isRegister: false
-          })
-        } else {
-          wx.showToast({
-            title: res.data.error || '注册失败',
-            icon: 'none'
-          })
-        }
-      },
-      fail: () => {
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
-      }
-    })
-  },
-
-  // 提交表单
-  onSubmit() {
-    if (this.data.isRegister) {
-      this.onRegister()
-    } else {
-      this.onLogin()
-    }
   }
 })

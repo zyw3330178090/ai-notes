@@ -37,11 +37,12 @@
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
-    }
+    },
+    "condition": false
   },
   "compileType": "miniprogram",
-  "libVersion": "2.19.4",
-  "appid": "your-app-id",
+  "libVersion": "3.0.0",
+  "appid": "wxb1e5e9a66679f884",
   "projectname": "AI笔记本",
   "condition": {},
   "editorSetting": {

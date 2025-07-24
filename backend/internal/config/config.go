@@ -34,6 +34,11 @@ var Config = struct {
 		Expire int    `mapstructure:"expire"`
 	} `mapstructure:"jwt"`
 
+	WeChat struct {
+		AppID  string `mapstructure:"appid"`
+		Secret string `mapstructure:"secret"`
+	} `mapstructure:"wechat"`
+
 	AI struct {
 		Provider string `mapstructure:"provider"`
 		Aliyun   struct {

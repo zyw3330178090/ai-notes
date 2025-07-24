@@ -22,6 +22,10 @@ jwt:
   secret: your-secret-key
   expire: 7200 # token过期时间（秒）
 
+wechat:
+  appid: "wxb1e5e9a66679f884"
+  secret: "99cf760fc41014c831fb65a51a2688f1"
+
 ai:
   provider: aliyun # 可选：openai, aliyun
   aliyun:

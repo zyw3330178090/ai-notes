@@ -1,14 +1,17 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"time"
 
 	"ainotes/internal/config"
 	"ainotes/internal/model"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -16,73 +19,84 @@ type UserService struct {
 	db *gorm.DB
 }
 
-// NewUserService 创建用户服务实例
 func NewUserService(db *gorm.DB) *UserService {
 	return &UserService{db: db}
 }
 
-// RegisterRequest 注册请求
-type RegisterRequest struct {
-	Username string `json:"username" binding:"required,min=3,max=32"`
-	Password string `json:"password" binding:"required,min=6,max=32"`
+// WeChatLoginRequest 微信登录请求
+type WeChatLoginRequest struct {
+	Code     string `json:"code" binding:"required"`
+	Username string `json:"username"`
+	Avatar   string `json:"avatar"`
 }
 
-// LoginRequest 登录请求
-type LoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
-// LoginResponse 登录响应
-type LoginResponse struct {
+// WeChatLoginResponse 微信登录响应
+type WeChatLoginResponse struct {
 	Token string     `json:"token"`
 	User  model.User `json:"user"`
 }
 
-// Register 用户注册
-func (s *UserService) Register(req *RegisterRequest) error {
-	// 检查用户名是否已存在
-	var existUser model.User
-	result := s.db.Where("username = ?", req.Username).First(&existUser)
-	if result.Error != nil && !errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return result.Error
-	}
-	if result.RowsAffected > 0 {
-		return errors.New("用户名已存在")
-	}
+// WeChatLogin 微信登录
+func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse, error) {
+	// 调用微信API获取openid和session_key
+	url := fmt.Sprintf("https://api.weixin.qq.com/sns/jscode2session?appid=%s&secret=%s&js_code=%s&grant_type=authorization_code",
+		config.Config.WeChat.AppID,
+		config.Config.WeChat.Secret,
+		req.Code)
 
-	// 加密密码
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	resp, err := http.Get(url)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("调用微信API失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取微信API响应失败: %v", err)
 	}
 
-	// 创建用户
-	user := model.User{
-		Username: req.Username,
-		Password: string(hashedPassword),
+	var result struct {
+		OpenID     string `json:"openid"`
+		SessionKey string `json:"session_key"`
+		ErrCode    int    `json:"errcode"`
+		ErrMsg     string `json:"errmsg"`
 	}
 
-	if err := s.db.Create(&user).Error; err != nil {
-		return err
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("解析微信API响应失败: %v", err)
 	}
 
-	return nil
-}
+	if result.ErrCode != 0 {
+		return nil, fmt.Errorf("微信API错误: %s", result.ErrMsg)
+	}
 
-// Login 用户登录
-func (s *UserService) Login(req *LoginRequest) (*LoginResponse, error) {
+	// 检查用户是否存在
 	var user model.User
-	if err := s.db.Where("username = ?", req.Username).First(&user).Error; err != nil {
+	if err := s.db.Where("openid = ?", result.OpenID).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("用户不存在")
+			// 创建新用户
+			user = model.User{
+				OpenID:   result.OpenID,
+				Username: req.Username,
+				Avatar:   req.Avatar,
+			}
+			if err := s.db.Create(&user).Error; err != nil {
+				return nil, fmt.Errorf("创建用户失败: %v", err)
+			}
+		} else {
+			return nil, fmt.Errorf("查询用户失败: %v", err)
 		}
-		return nil, err
-	}
-
-	// 验证密码
-	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
-		return nil, errors.New("密码错误")
+	} else {
+		// 更新用户信息
+		if req.Username != "" {
+			user.Username = req.Username
+		}
+		if req.Avatar != "" {
+			user.Avatar = req.Avatar
+		}
+		if err := s.db.Save(&user).Error; err != nil {
+			return nil, fmt.Errorf("更新用户信息失败: %v", err)
+		}
 	}
 
 	// 生成JWT token
@@ -91,7 +105,7 @@ func (s *UserService) Login(req *LoginRequest) (*LoginResponse, error) {
 		return nil, err
 	}
 
-	return &LoginResponse{
+	return &WeChatLoginResponse{
 		Token: token,
 		User:  user,
 	}, nil

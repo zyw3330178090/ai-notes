@@ -56,8 +56,26 @@
         </view>
       </view>
 
-      <rich-text class="content-input" nodes="{{note.content}}" bindtap="onContentTap" wx:if="{{!isEditing}}"></rich-text>
-      <textarea class="content-textarea" placeholder="请输入笔记内容" value="{{note.content}}" bindinput="onContentInput" wx:if="{{isEditing}}" focus="{{isEditing}}" cursor-spacing="20"></textarea>
+      <!-- 内容显示/编辑区域 -->
+      <scroll-view 
+        class="content-scroll" 
+        scroll-y="true" 
+        enhanced="true"
+        show-scrollbar="true"
+        bounces="true"
+      >
+        <view class="content-wrapper">
+          <textarea 
+            class="content-textarea" 
+            placeholder="请输入笔记内容" 
+            value="{{note.content}}" 
+            bindinput="onContentInput"
+            maxlength="-1"
+            auto-height="true"
+            style="min-height: 500px;"
+          />
+        </view>
+      </scroll-view>
     </view>
   </view>
 

@@ -3,6 +3,7 @@ package main
 import (
 	"ainotes/internal/api"
 	"ainotes/internal/config"
+	"ainotes/internal/model"
 	"ainotes/internal/service"
 	"ainotes/pkg/database"
 	"ainotes/pkg/middleware"
@@ -37,6 +38,11 @@ func main() {
 		log.Fatalf("初始化数据库失败: %v", err)
 	}
 
+	// 自动迁移数据库表结构
+	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.AudioSetting{}); err != nil {
+		log.Fatalf("数据库迁移失败: %v", err)
+	}
+
 	// 初始化服务
 	userService := service.NewUserService(database.DB)
 	noteService := service.NewNoteService(database.DB)
@@ -63,8 +69,7 @@ func main() {
 	v1 := r.Group("/api/v1")
 	{
 		// 用户相关路由
-		v1.POST("/register", userHandler.Register)
-		v1.POST("/login", userHandler.Login)
+		v1.POST("/wechat/login", userHandler.WeChatLogin)
 
 		// 需要认证的路由
 		auth := v1.Group("/")
@@ -73,6 +78,7 @@ func main() {
 			// 笔记相关
 			auth.GET("/notes", noteHandler.GetNotes)
 			auth.POST("/notes", noteHandler.CreateNote)
+			auth.POST("/notes/from-url", noteHandler.CreateNoteFromURL)
 			auth.GET("/notes/:id", noteHandler.GetNoteByID)
 			auth.PUT("/notes/:id", noteHandler.UpdateNote)
 			auth.DELETE("/notes/:id", noteHandler.DeleteNote)
