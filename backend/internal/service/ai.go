@@ -156,6 +156,89 @@ func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 	return response.Choices[0].Message.Content, nil
 }
 
+// ClassifyIntent 用大模型分类用户意图
+func (s *AIService) ClassifyIntent(userMessage string) (string, error) {
+	messages := []ChatMessage{
+		{
+			Role: "system",
+			Content: `你是一个分类助手，请判断用户输入属于以下哪一类，并只返回类别名称（软件相关、笔记检索、聊天），不要解释。
+					分类说明：
+					1. 软件产品相关：包括产品介绍、功能说明、使用方法、操作指引等。由于这是一个AI笔记软件产品，所以用户问的一些问题虽然带了笔记两个字，但有可能问的是软件的功能，例如“如何新建笔记？”、“怎么生成思维导图？”、“软件有什么功能？”、“如何采集公众号内容？”、“如何上传图片？”、“如何注册/登录？”、“如何分享笔记？”、“如何生成标签？”、“如何使用AI对话？”等。
+					2. 笔记检索：用户希望基于自己所有笔记内容获取信息或总结。例如“帮我总结一下我的所有笔记”、“查找关于XX的笔记”、“我的笔记里有哪些关于AI的内容？”。
+					3. 聊天：与AI进行闲聊、问答、情感交流等，与软件和笔记无关。
+					请根据用户输入，严格按照上述分类，只返回类别名称：软件相关、笔记检索、聊天。`,
+		},
+		{
+			Role:    "user",
+			Content: userMessage,
+		},
+	}
+	response, err := s.chatCompletion(messages, 0.0, 10)
+	if err != nil {
+		return "", err
+	}
+	if len(response.Choices) == 0 {
+		return "", errors.New("分类失败")
+	}
+	return response.Choices[0].Message.Content, nil
+}
+
+// ChatWithIntent 根据意图分类分流处理AI聊天
+func (s *AIService) ChatWithIntent(userID uint, userMsg string) (string, error) {
+	intent, err := s.ClassifyIntent(userMsg)
+	if err != nil {
+		return "", errors.New("意图分类失败: " + err.Error())
+	}
+	fmt.Printf("用户意图分类结果: %s\n", intent)
+	switch intent {
+	case "软件相关":
+		sysPrompt := ChatMessage{
+			Role: "system",
+			Content: `你是一个专业的AI助手，专注于解答本软件的功能、使用方法、常见问题等。请用简洁、专业的语言回答用户关于软件的问题。
+						本软件是一款AI智能笔记本，具备以下功能：
+						1. 基本笔记管理：支持创建、编辑、删除、分类、检索笔记。
+						2. AI摘要生成：可自动为笔记内容生成简明摘要。
+						3. 思维导图：支持将笔记内容自动生成思维导图，帮助梳理知识结构。
+						4. 内容采集：可采集微信公众号、哔哩哔哩、抖音等平台的链接内容，自动生成笔记。
+						5. AI对话：可与AI助手进行自然语言交流，获取建议、知识问答等。
+						6. 标签管理：自动为笔记生成标签，便于分类和检索。
+						7. 用户管理：支持用户注册、登录、个人信息维护。
+						8. 文件上传：支持图片、音频等文件上传和管理。
+						9. 多端支持：前端为微信小程序，界面美观，操作便捷。
+						10. 数据安全：后端采用MySQL数据库，保障数据安全和稳定。
+						11. 权限管理：支持用户鉴权和数据隔离。
+						12. 其他扩展功能：如音频笔记、内容润色、笔记分享等。
+						前端有三大板块：笔记、AI助手、个人中心。
+						笔记板块中有笔记分类（在页面上方有笔记分类栏，最右边加号可以新建分类，长按某个分类可以编辑或删除该分类，删除该分类时，可以选择删除该分类下的所有笔记或者把所有笔记移到其他分类，单机某个分类即可显示该分类的笔记）、
+						笔记列表（每个笔记框有标题、内容前几行、右下角的最后修改时间、右上角垃圾箱图标删除笔记、点击笔记框即可进入笔记编辑页面）、
+						笔记搜索框（在页面的上方，自动根据笔记标题或内容检索笔记）、
+						笔记编辑（点击笔记页面的笔记列表的某个笔记即可进入编辑页面，编辑页面从上到下依次是笔记标题、笔记分类、笔记内容编辑界面、笔记标签、左下角取消按钮、右下角保存按钮，笔记编辑页面右下角还有+号，里面有生成摘要、思维导图、AI润色、拍照、图片、生成标签这些按钮）、
+						新建笔记（右下角的+号，点击即可新建笔记）等功能。
+						AI助手板块就是与AI对话，用户可以询问该产品的功能、使用方法等信息，可以检索笔记并生成内容，也可以和用户闲聊。
+						个人中心板块中有用户信息、设置等功能。
+						请根据用户问题，结合以上功能进行回答。要求：在需要的地方换行，保证格式清晰。`,
+		}
+		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
+		return s.Chat(messages)
+	case "笔记检索":
+		sysPrompt := ChatMessage{
+			Role:    "system",
+			Content: "回答笔记检索待完成即可",
+		}
+		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
+		return s.Chat(messages)
+	case "聊天":
+		sysPrompt := ChatMessage{
+			Role:    "system",
+			Content: "你是一个专业的AI助手，可以和用户进行自然聊天，回答各种问题。请用简洁、友好的语言回复。",
+		}
+		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
+		return s.Chat(messages)
+	default:
+		return "很抱歉，未能识别您的问题类型。", nil
+	}
+}
+
 // Polish 润色文本
 func (s *AIService) Polish(content string) (string, error) {
 	messages := []ChatMessage{

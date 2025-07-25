@@ -265,8 +265,13 @@ func (f *WeChatFetcher) cleanContent(html string) string {
 	content = regexp.MustCompile(`[ \t]+`).ReplaceAllString(content, " ")
 	content = strings.TrimSpace(content)
 
+	// 修复：去除连续标点，只保留一个（Go 不支持反向引用，需用 ReplaceAllStringFunc）
+	content = regexp.MustCompile(`[，。！？；：、]{2,}`).ReplaceAllStringFunc(content, func(s string) string {
+		return string([]rune(s)[0])
+	})
+
 	// 清理特殊字符和多余的标点
-	content = regexp.MustCompile(`([，。！？；：、])\1+`).ReplaceAllString(content, "$1")
+	content = regexp.MustCompile(`([，。！？；：、])`).ReplaceAllString(content, "$1")
 	content = regexp.MustCompile(`\s*([，。！？；：、])\s*`).ReplaceAllString(content, "$1")
 
 	// 格式化最终内容

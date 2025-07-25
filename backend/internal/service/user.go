@@ -123,6 +123,27 @@ func (s *UserService) GetUserByID(id uint) (*model.User, error) {
 	return &user, nil
 }
 
+// UpdateUserProfileRequest 更新用户信息请求
+type UpdateUserProfileRequest struct {
+	Username string `json:"username"`
+	Avatar   string `json:"avatar"`
+}
+
+// UpdateUserProfile 更新用户信息
+func (s *UserService) UpdateUserProfile(userID uint, req *UpdateUserProfileRequest) error {
+	var user model.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return err
+	}
+	if req.Username != "" {
+		user.Username = req.Username
+	}
+	if req.Avatar != "" {
+		user.Avatar = req.Avatar
+	}
+	return s.db.Save(&user).Error
+}
+
 // generateToken 生成JWT token
 func (s *UserService) generateToken(userID uint) (string, error) {
 	claims := jwt.MapClaims{

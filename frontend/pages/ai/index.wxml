@@ -10,12 +10,10 @@
     <view class="messages">
       <!-- 欢迎消息 -->
       <view class="message system">
-        <view class="message-content">
-          你好！我是你的AI助手。我可以：
-          1. 帮你总结笔记内容
-          2. 为笔记生成标签
-          3. 回答你的问题
-          4. 提供写作建议
+        <view class="message-content">你好！我是你的AI助手。我可以：
+          1. 解答该软件产品的功能和使用方法
+          2. 帮你检索笔记信息
+          3. 和你聊天，成为你的知心朋友
         </view>
       </view>
 

@@ -71,8 +71,14 @@ func main() {
 		// 用户相关路由
 		v1.POST("/wechat/login", userHandler.WeChatLogin)
 
-		// 需要认证的路由
+		// 新增：获取当前用户信息（需认证）
 		auth := v1.Group("/")
+		auth.Use(middleware.JWTAuth())
+		auth.GET("/user/profile", userHandler.GetUserInfo)
+		auth.PUT("/user/profile", userHandler.UpdateUserProfile)
+
+		// 需要认证的路由
+		auth = v1.Group("/")
 		auth.Use(middleware.JWTAuth())
 		{
 			// 笔记相关

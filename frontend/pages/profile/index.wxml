@@ -1,2 +1,11 @@
-<!--pages/profile/index.wxml-->
-<text>pages/profile/index.wxml</text>
+<!-- 个人信息页 -->
+<view class="profile-container">
+  <view class="profile-header">
+    <image class="avatar" src="{{userInfo.avatarUrl || '/assets/images/default-avatar.png'}}" mode="aspectFill" />
+    <view class="nickname">{{userInfo.nickname || '未登录'}}</view>
+    <view class="userid">ID: {{userInfo.id || '-'}}</view>
+  </view>
+  <view class="profile-actions">
+    <button class="logout-btn" bindtap="onLogout">退出登录</button>
+  </view>
+</view>
