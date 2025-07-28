@@ -74,7 +74,7 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 	var user model.User
 	if err := s.db.Where("openid = ?", result.OpenID).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// 创建新用户
+			// 创建新用户，使用微信信息
 			user = model.User{
 				OpenID:   result.OpenID,
 				Username: req.Username,
@@ -87,15 +87,21 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 			return nil, fmt.Errorf("查询用户失败: %v", err)
 		}
 	} else {
-		// 更新用户信息
-		if req.Username != "" {
+		// 现有用户：只有在用户信息为空时才使用微信信息更新
+		needUpdate := false
+		if user.Username == "" && req.Username != "" {
 			user.Username = req.Username
+			needUpdate = true
 		}
-		if req.Avatar != "" {
+		if user.Avatar == "" && req.Avatar != "" {
 			user.Avatar = req.Avatar
+			needUpdate = true
 		}
-		if err := s.db.Save(&user).Error; err != nil {
-			return nil, fmt.Errorf("更新用户信息失败: %v", err)
+		// 只有在需要更新时才保存
+		if needUpdate {
+			if err := s.db.Save(&user).Error; err != nil {
+				return nil, fmt.Errorf("更新用户信息失败: %v", err)
+			}
 		}
 	}
 

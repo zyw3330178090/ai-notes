@@ -12,12 +12,12 @@ import (
 
 // FetchedContent 采集到的内容
 type FetchedContent struct {
-	Title       string    `json:"title"`
-	Content     string    `json:"content"`
-	Author      string    `json:"author"`
-	PublishTime time.Time `json:"publish_time"`
-	SourceURL   string    `json:"source_url"`
-	Platform    string    `json:"platform"`
+	Title       string     `json:"title"`
+	Content     string     `json:"content"`
+	Author      string     `json:"author"`
+	PublishTime *time.Time `json:"publish_time"`
+	SourceURL   string     `json:"source_url"`
+	Platform    string     `json:"platform"`
 }
 
 // ContentFetcher 内容采集接口

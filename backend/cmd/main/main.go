@@ -91,7 +91,6 @@ func main() {
 
 			// AI相关
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)
-			auth.POST("/ai/tags", aiHandler.GenerateTags)
 			auth.POST("/ai/chat", aiHandler.Chat)
 			auth.POST("/ai/polish", aiHandler.Polish)
 

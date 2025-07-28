@@ -109,12 +109,13 @@ func (f *BilibiliFetcher) Fetch(url string) (*FetchedContent, error) {
 	}
 
 	// 构建内容
+	publishTime := time.Unix(videoInfo.Data.PublishTime, 0)
 	content := &FetchedContent{
 		Title:       videoInfo.Data.Title,
 		Author:      videoInfo.Data.Owner.Name,
 		SourceURL:   url,
 		Platform:    f.GetPlatform(),
-		PublishTime: time.Unix(videoInfo.Data.PublishTime, 0),
+		PublishTime: &publishTime,
 	}
 
 	// 组合内容

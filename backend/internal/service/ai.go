@@ -113,35 +113,6 @@ func (s *AIService) GenerateSummary(content string) (string, error) {
 	return response.Choices[0].Message.Content, nil
 }
 
-// GenerateTags 生成笔记标签
-func (s *AIService) GenerateTags(title string, content string) ([]string, error) {
-	prompt := fmt.Sprintf("标题：%s\n\n内容：%s\n\n请为这篇笔记生成3-5个相关标签，每个标签不超过4个字，用逗号分隔。标签应该反映笔记的主题、类型或关键内容。", title, content)
-
-	messages := []ChatMessage{
-		{
-			Role:    "system",
-			Content: "你是一个专业的文本分析助手，擅长为文章生成准确的标签。",
-		},
-		{
-			Role:    "user",
-			Content: prompt,
-		},
-	}
-
-	response, err := s.chatCompletion(messages, 0.3, 50)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(response.Choices) == 0 {
-		return nil, errors.New("no tags generated")
-	}
-
-	// 解析返回的标签字符串
-	tags := response.Choices[0].Message.Content
-	return parseTags(tags), nil
-}
-
 // Chat AI聊天
 func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 	response, err := s.chatCompletion(messages, 0.7, 500)
@@ -379,10 +350,4 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 	}
 
 	return nil, fmt.Errorf("在%d次尝试后失败: %v", maxRetries, lastErr)
-}
-
-// parseTags 解析标签字符串为标签数组
-func parseTags(tagsStr string) []string {
-	// TODO: 实现更复杂的标签解析逻辑
-	return []string{"标签1", "标签2", "标签3"}
 }

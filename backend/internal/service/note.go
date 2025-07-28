@@ -39,6 +39,17 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 		Content:    req.Content,
 		CategoryID: req.CategoryID,
 		UserID:     userID,
+		// 明确设置来源相关字段的默认值
+		SourceType:     "manual", // 手动创建的笔记
+		SourceURL:      "",
+		SourceAuthor:   "",
+		SourcePlatform: "",
+		// PublishTime 保持为零值，数据库会处理为NULL
+		// 音频相关字段使用默认值
+		AudioURL:      "",
+		AudioDuration: 0,
+		AudioStatus:   "pending",
+		AudioError:    "",
 	}
 
 	if err := s.db.Create(note).Error; err != nil {
@@ -118,13 +129,51 @@ func (s *NoteService) DeleteNote(userID, noteID uint) error {
 	return nil
 }
 
-// SearchNotes 搜索笔记
-func (s *NoteService) SearchNotes(userID uint, keyword string, page, pageSize int) ([]model.Note, int64, error) {
+// SearchNotes 搜索笔记（支持分类筛选和全文搜索）
+func (s *NoteService) SearchNotes(userID uint, keyword string, categoryID *uint, page, pageSize int) ([]model.Note, int64, error) {
+	var notes []model.Note
+	var total int64
+
+	// 构建基础查询
+	query := s.db.Model(&model.Note{}).Where("user_id = ?", userID)
+
+	// 添加分类筛选
+	if categoryID != nil {
+		query = query.Where("category_id = ?", *categoryID)
+	}
+
+	// 添加全文搜索
+	if keyword != "" {
+		// 使用ngram全文搜索，支持中文分词
+		query = query.Where("MATCH(title, content) AGAINST(? IN NATURAL LANGUAGE MODE)", keyword)
+	}
+
+	// 获取总数
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// 获取分页数据
+	offset := (page - 1) * pageSize
+	if err := query.Offset(offset).Limit(pageSize).Order("updated_at DESC").Find(&notes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return notes, total, nil
+}
+
+// SearchNotesLegacy 保留原有的搜索方法作为备用（使用LIKE搜索）
+func (s *NoteService) SearchNotesLegacy(userID uint, keyword string, categoryID *uint, page, pageSize int) ([]model.Note, int64, error) {
 	var notes []model.Note
 	var total int64
 
 	query := s.db.Model(&model.Note{}).Where("user_id = ? AND (title LIKE ? OR content LIKE ?)",
 		userID, "%"+keyword+"%", "%"+keyword+"%")
+
+	// 添加分类筛选
+	if categoryID != nil {
+		query = query.Where("category_id = ?", *categoryID)
+	}
 
 	// 获取总数
 	if err := query.Count(&total).Error; err != nil {
@@ -150,7 +199,7 @@ type CreateNoteFromURLRequest struct {
 var contentFetchers = map[string]ContentFetcher{
 	"wechat":   NewWeChatFetcher(),
 	"bilibili": NewBilibiliFetcher(),
-	// 后续添加其他平台的采集器
+	"douyin":   NewDouyinFetcher(),
 }
 
 // CreateNoteFromURL 从URL创建笔记
@@ -169,17 +218,22 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 				fetcher = f
 				break
 			}
+		case *DouyinFetcher:
+			if f.(*DouyinFetcher).isValidURL(req.URL) {
+				fetcher = f
+				break
+			}
 		}
 	}
 
 	if fetcher == nil {
-		return nil, errors.New("unsupported platform or invalid URL")
+		return nil, errors.New("不支持的链接类型")
 	}
 
 	// 获取内容
 	content, err := fetcher.Fetch(req.URL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch content: %v", err)
+		return nil, fmt.Errorf("获取内容失败: %v", err)
 	}
 
 	// 创建笔记
@@ -188,12 +242,11 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 		Content:        content.Content,
 		UserID:         userID,
 		CategoryID:     req.CategoryID,
-		SourceType:     fetcher.GetPlatform(),
+		SourceType:     content.Platform,
 		SourceURL:      content.SourceURL,
 		SourceAuthor:   content.Author,
 		SourcePlatform: content.Platform,
-		PublishTime:    content.PublishTime,
-		AudioStatus:    "pending", // 设置初始音频状态
+		PublishTime:    content.PublishTime, // 现在是指针类型，可以直接赋值
 	}
 
 	if err := s.db.Create(note).Error; err != nil {
@@ -201,4 +254,41 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 	}
 
 	return note, nil
+}
+
+// FetchContentFromURL 从URL获取内容（不保存到数据库）
+func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*FetchedContent, error) {
+	// 根据URL识别平台
+	var fetcher ContentFetcher
+	for _, f := range contentFetchers {
+		switch f.(type) {
+		case *WeChatFetcher:
+			if f.(*WeChatFetcher).IsValidURL(req.URL) {
+				fetcher = f
+				break
+			}
+		case *BilibiliFetcher:
+			if f.(*BilibiliFetcher).IsValidURL(req.URL) {
+				fetcher = f
+				break
+			}
+		case *DouyinFetcher:
+			if f.(*DouyinFetcher).isValidURL(req.URL) {
+				fetcher = f
+				break
+			}
+		}
+	}
+
+	if fetcher == nil {
+		return nil, errors.New("不支持的链接类型")
+	}
+
+	// 获取内容
+	content, err := fetcher.Fetch(req.URL)
+	if err != nil {
+		return nil, fmt.Errorf("获取内容失败: %v", err)
+	}
+
+	return content, nil
 }

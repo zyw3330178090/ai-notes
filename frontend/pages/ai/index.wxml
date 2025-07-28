@@ -54,10 +54,12 @@
         placeholder="输入你的问题..."
         value="{{inputValue}}"
         bindinput="onInput"
-        auto-height
+        auto-height="{{true}}"
         maxlength="1000"
         show-confirm-bar="{{false}}"
-        cursor-spacing="20"
+        cursor-spacing="10"
+        fixed="{{false}}"
+        disable-default-padding="{{true}}"
       />
       <view class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
         发送

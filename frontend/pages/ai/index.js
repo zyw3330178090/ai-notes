@@ -38,7 +38,7 @@ Page({
           // 添加系统消息
           this.addMessage({
             role: 'system',
-            content: `我已经加载了你的笔记"${note.title}"。你可以让我：\n1. 生成笔记摘要\n2. 推荐相关标签\n3. 回答笔记相关的问题`
+            content: `我已经加载了你的笔记"${note.title}"。你可以让我：\n1. 生成笔记摘要\n2. 回答笔记相关的问题`
           })
         }
       }
@@ -86,47 +86,9 @@ Page({
     })
   },
 
-  // 生成标签
-  generateTags() {
-    const { currentNote } = this.data
-    if (!currentNote) return
-
-    this.setData({ loading: true })
-    wx.request({
-      url: `${app.globalData.baseUrl}/ai/tags`,
-      method: 'POST',
-      header: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${app.globalData.token}`
-      },
-      data: {
-        title: currentNote.title,
-        content: currentNote.content
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          const tags = res.data.data.tags
-          this.addMessage({
-            role: 'assistant',
-            content: `为你的笔记推荐以下标签：\n${tags.join('、')}`
-          })
-        } else {
-          this.addMessage({
-            role: 'assistant',
-            content: '抱歉，生成标签失败：' + (res.data.error || '未知错误')
-          })
-        }
-      },
-      fail: () => {
-        this.addMessage({
-          role: 'assistant',
-          content: '抱歉，网络错误，请稍后再试。'
-        })
-      },
-      complete: () => {
-        this.setData({ loading: false })
-      }
-    })
+  // 处理用户输入
+  handleUserInput(e) {
+    this.onInput(e)
   },
 
   // 发送消息
@@ -147,10 +109,6 @@ Page({
     const command = inputValue.trim().toLowerCase()
     if (command === '生成摘要' || command === '总结') {
       this.generateSummary()
-      return
-    }
-    if (command === '生成标签' || command === '推荐标签') {
-      this.generateTags()
       return
     }
 
@@ -197,14 +155,16 @@ Page({
     const messages = [...this.data.messages, message]
     this.setData({
       messages,
-      scrollToMessage: `msg-${messages.length - 1}`
-    })
+      scrollToMessage: `msg-${messages.length - 1}`    })
   },
 
   // 输入事件
   onInput(e) {
+    let inputValue = e.detail.value
+    // 移除末尾的换行符和空格
+    inputValue = inputValue.replace(/\n+$/, '').replace(/\s+$/, '')
     this.setData({
-      inputValue: e.detail.value
+      inputValue: inputValue
     })
   },
 
@@ -213,3 +173,4 @@ Page({
     // TODO: 实现加载历史消息
   }
 })
+

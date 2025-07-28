@@ -14,7 +14,9 @@ Page({
     showFeaturePanel: false,
     loading: false,
     loadingText: '',
-    isContentChanged: false // 添加内容修改标记
+    isContentChanged: false, // 添加内容修改标记
+    showLinkImportModal: false, // 链接导入弹窗
+    importUrl: '' // 导入链接
   },
 
   // 添加一个标记来避免重复提示
@@ -265,7 +267,7 @@ Page({
       success: (res) => {
         if (res.statusCode === 200) {
           wx.showModal({
-            title: '笔记摘要',
+            title: '生成摘要',
             content: res.data.data.summary,
             showCancel: false
           })
@@ -291,12 +293,12 @@ Page({
     })
   },
 
-  // 生成标签
-  onGenerateTags() {
+  // 生成思维导图
+  onGenerateMindmap() {
     const { note } = this.data
-    if (!note.content) {
+    if (!note.title || !note.content) {
       wx.showToast({
-        title: '请先输入笔记内容',
+        title: '请先输入标题和内容',
         icon: 'none'
       })
       return
@@ -304,30 +306,31 @@ Page({
 
     this.setData({ 
       loading: true,
-      loadingText: '正在生成标签...',
+      loadingText: '正在生成思维导图...',
       showFeaturePanel: false
     })
 
     wx.request({
-      url: `${app.globalData.baseUrl}/ai/tags`,
+      url: `${app.globalData.baseUrl}/mindmap`,
       method: 'POST',
       header: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${app.globalData.token}`
       },
       data: {
+        title: note.title,
         content: note.content
       },
       success: (res) => {
         if (res.statusCode === 200) {
           wx.showModal({
-            title: '推荐标签',
-            content: res.data.data.tags.join(', '),
+            title: '思维导图',
+            content: JSON.stringify(res.data.data, null, 2),
             showCancel: false
           })
         } else {
           wx.showToast({
-            title: res.data.error || '生成标签失败',
+            title: res.data.error || '生成思维导图失败',
             icon: 'none'
           })
         }
@@ -344,25 +347,6 @@ Page({
           loadingText: ''
         })
       }
-    })
-  },
-
-  // 生成思维导图
-  onGenerateMindmap() {
-    const { note } = this.data
-    if (!note.content) {
-      wx.showToast({
-        title: '请先输入笔记内容',
-        icon: 'none'
-      })
-      return
-    }
-
-    this.setData({ showFeaturePanel: false })
-
-    // 跳转到思维导图页面
-    wx.navigateTo({
-      url: `/pages/mindmap/index?title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}`
     })
   },
 
@@ -647,6 +631,7 @@ Page({
 
   // 监听页面卸载
   onUnload() {
+    // 页面卸载时的清理工作
     // 如果有未保存的修改且未设置跳过标记，提示用户
     if (this.data.isContentChanged && !this.skipSaveCheck) {
       wx.showModal({
@@ -661,5 +646,128 @@ Page({
         }
       })
     }
+  },
+
+  // 链接导入相关方法
+  onLinkImport() {
+    this.setData({
+      showLinkImportModal: true,
+      showFeaturePanel: false
+    })
+  },
+
+  onImportUrlInput(e) {
+    this.setData({
+      importUrl: e.detail.value
+    })
+  },
+
+  hideLinkImportModal() {
+    this.setData({
+      showLinkImportModal: false,
+      importUrl: ''
+    })
+  },
+
+  confirmLinkImport() {
+    const { importUrl } = this.data
+    
+    if (!importUrl.trim()) {
+      wx.showToast({
+        title: '请输入链接地址',
+        icon: 'none'
+      })
+      return
+    }
+
+    // 验证链接格式
+    const isValid = this.isValidUrl(importUrl)
+    
+    if (!isValid) {
+      wx.showToast({
+        title: '请输入微信公众号、哔哩哔哩或抖音的有效链接',
+        icon: 'none',
+        duration: 3000
+      })
+      return
+    }
+
+    this.setData({
+      loading: true,
+      loadingText: '正在导入内容...',
+      showLinkImportModal: false
+    })
+
+    // 调用后端API导入内容
+    wx.request({
+      url: `${app.globalData.baseUrl}/notes/fetch-content`,
+      method: 'POST',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/json'
+      },
+      data: {
+        url: importUrl,
+        category_id: this.data.note.category_id
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const fetchedContent = res.data.data
+          // 将获取的内容填充到编辑器中（不保存到数据库）
+          this.setData({
+            'note.title': fetchedContent.title || this.data.note.title,
+            'note.content': fetchedContent.content || this.data.note.content,
+            importUrl: '',
+            isContentChanged: true // 标记内容已修改，需要保存
+          })
+          
+          wx.showToast({
+            title: '导入成功',
+            icon: 'success'
+          })
+        } else {
+          let errorMessage = res.data.message || '导入失败，请检查链接是否有效'
+          
+          // 特殊处理验证页面错误
+          if (errorMessage.includes('verification') || errorMessage.includes('验证')) {
+            errorMessage = '遇到验证页面，请稍后再试或尝试其他链接'
+          }
+          
+          wx.showToast({
+            title: errorMessage,
+            icon: 'none',
+            duration: 3000
+          })
+        }
+      },
+      fail: (error) => {
+        console.error('链接导入失败:', error)
+        wx.showToast({
+          title: '网络错误，导入失败',
+          icon: 'none'
+        })
+      },
+      complete: () => {
+        this.setData({
+          loading: false,
+          loadingText: ''
+        })
+      }
+    })
+  },
+
+  // 验证URL格式
+  isValidUrl(url) {
+    // 检查是否是支持的平台链接
+    const supportedPatterns = [
+      /^https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+$/,  // 微信公众号
+      /^https?:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+/,  // 哔哩哔哩
+      /^https?:\/\/b23\.tv\/[a-zA-Z0-9]+/,                    // 哔哩哔哩短链接
+      /^https?:\/\/www\.douyin\.com\/video\/[0-9]+/,          // 抖音
+      /^https?:\/\/v\.douyin\.com\/[a-zA-Z0-9]+/,             // 抖音短链接
+      /^https?:\/\/www\.iesdouyin\.com\/share\/video\/[0-9]+/ // 抖音分享链接
+    ]
+    
+    return supportedPatterns.some(pattern => pattern.test(url))
   }
 })

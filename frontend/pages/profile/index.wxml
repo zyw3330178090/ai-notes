@@ -1,11 +1,28 @@
 <!-- 个人信息页 -->
 <view class="profile-container">
   <view class="profile-header">
-    <image class="avatar" src="{{userInfo.avatarUrl || '/assets/images/default-avatar.png'}}" mode="aspectFill" />
-    <view class="nickname">{{userInfo.nickname || '未登录'}}</view>
-    <view class="userid">ID: {{userInfo.id || '-'}}</view>
+    <!-- 头像部分 -->
+    <view class="avatar-section">
+      <image class="avatar" src="{{userInfo.avatar || '/assets/images/default-avatar.png'}}" mode="aspectFill" />
+      <view class="edit-avatar" wx:if="{{isEditing}}" bindtap="chooseAvatar">更换头像</view>
+    </view>
+    
+    <!-- 用户信息部分 -->
+    <view class="user-info">
+      <view class="nickname-section">
+        <text wx:if="{{!isEditing}}" class="nickname">{{userInfo.username || '未设置昵称'}}</text>
+        <input wx:if="{{isEditing}}" class="nickname-input" value="{{userInfo.username}}" placeholder="请输入昵称" bindinput="onUsernameInput" />
+      </view>
+    </view>
   </view>
+
+  <!-- 操作按钮 -->
   <view class="profile-actions">
+    <button wx:if="{{!isEditing}}" class="edit-btn" bindtap="startEdit">编辑资料</button>
+    <view wx:if="{{isEditing}}" class="edit-actions">
+      <button class="save-btn" bindtap="saveProfile" loading="{{isSaving}}">保存</button>
+      <button class="cancel-btn" bindtap="cancelEdit">取消</button>
+    </view>
     <button class="logout-btn" bindtap="onLogout">退出登录</button>
   </view>
 </view>

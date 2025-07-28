@@ -13,16 +13,28 @@
   <!-- 笔记内容 -->
   <view class="editor-content">
     <!-- 标题输入 -->
-    <input class="title-input" type="text" placeholder="请输入标题" value="{{note.title}}" bindinput="onTitleInput" />
+    <view class="title-section">
+      <textarea 
+        class="title-input" 
+        placeholder="请输入标题" 
+        value="{{note.title}}" 
+        bindinput="onTitleInput"
+        auto-height="{{true}}"
+        maxlength="200"
+        show-confirm-bar="{{false}}"
+      />
+    </view>
     
     <!-- 分类选择器 -->
-    <picker class="category-picker" bindchange="onCategoryChange" value="{{categoryIndex}}" range="{{categories}}" range-key="name">
-      <view class="picker-content">
-        <text class="picker-label">分类</text>
-        <text class="picker-value">{{categories[categoryIndex].name}}</text>
-        <text class="picker-arrow">▼</text>
-      </view>
-    </picker>
+    <view class="category-section">
+      <picker class="category-picker" bindchange="onCategoryChange" value="{{categoryIndex}}" range="{{categories}}" range-key="name">
+        <view class="picker-content">
+          <text class="picker-label">分类</text>
+          <text class="picker-value">{{categories[categoryIndex].name}}</text>
+          <text class="picker-arrow">▼</text>
+        </view>
+      </picker>
+    </view>
     
     <!-- 内容区域 -->
     <view class="content-area">
@@ -79,31 +91,6 @@
     </view>
   </view>
 
-  <!-- 标签输入 -->
-  <view class="tags-section">
-    <view class="section-title">标签</view>
-    <view class="tags-input-wrapper">
-      <input 
-        class="tags-input" 
-        placeholder="请输入标签，用逗号分隔..." 
-        value="{{tagsInput}}"
-        bindinput="onTagsInput"
-        bindconfirm="onAddTag"
-      />
-      <view class="add-tag-btn" bindtap="onAddTag">添加</view>
-    </view>
-    <view class="tags-list" wx:if="{{note.tags}}">
-      <view 
-        wx:for="{{note.tags.split(',')}}" 
-        wx:key="index"
-        class="tag-item"
-      >
-        <text class="tag-text">{{item}}</text>
-        <view class="tag-delete" bindtap="onDeleteTag" data-index="{{index}}">×</view>
-      </view>
-    </view>
-  </view>
-
   <!-- 操作按钮 -->
   <view class="action-buttons">
     <view class="btn btn-cancel" bindtap="onCancel">取消</view>
@@ -117,13 +104,13 @@
         <text class="feature-item-icon">📝</text>
         <text class="feature-item-text">生成摘要</text>
       </view>
-      <view class="feature-item" bindtap="onGenerateTags">
-        <text class="feature-item-icon">🏷️</text>
-        <text class="feature-item-text">生成标签</text>
-      </view>
       <view class="feature-item" bindtap="onGenerateMindmap">
         <text class="feature-item-icon">🗺️</text>
         <text class="feature-item-text">思维导图</text>
+      </view>
+      <view class="feature-item" bindtap="onLinkImport">
+        <text class="feature-item-icon">🔗</text>
+        <text class="feature-item-text">链接导入</text>
       </view>
       <view class="feature-item" bindtap="onTakePhoto">
         <text class="feature-item-icon">📸</text>
@@ -154,6 +141,25 @@
     <view class="loading-content">
       <view class="loading-spinner"></view>
       <text>{{loadingText || '加载中...'}}</text>
+    </view>
+  </view>
+
+  <!-- 链接导入弹窗 -->
+  <view class="modal {{showLinkImportModal ? 'show' : ''}}">
+    <view class="modal-content">
+      <view class="modal-title">链接导入</view>
+      <view class="modal-message">请输入微信公众号、哔哩哔哩或抖音链接</view>
+      <input 
+        class="modal-input"
+        type="text"
+        placeholder="请输入链接地址"
+        value="{{importUrl}}"
+        bindinput="onImportUrlInput"
+      />
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hideLinkImportModal">取消</button>
+        <button class="btn confirm" bindtap="confirmLinkImport">导入</button>
+      </view>
     </view>
   </view>
 </view>

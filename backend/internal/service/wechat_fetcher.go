@@ -87,13 +87,14 @@ func (f *WeChatFetcher) Fetch(url string) (*FetchedContent, error) {
 	timeStr := f.ExtractText(doc, "#publish_time, .rich_media_meta_text")
 	if timeStr != "" {
 		if t, err := f.ParseTime(timeStr); err == nil {
-			content.PublishTime = t
+			content.PublishTime = &t
 		}
 	}
 
 	// 如果没有找到发布时间，使用当前时间
-	if content.PublishTime.IsZero() {
-		content.PublishTime = time.Now()
+	if content.PublishTime == nil {
+		now := time.Now()
+		content.PublishTime = &now
 	}
 
 	// 提取正文内容

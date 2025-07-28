@@ -5,15 +5,17 @@ Page({
   data: {
     categories: [],
     notes: [],
-    currentCategory: null,
+    selectedCategoryId: null, // 修改为selectedCategoryId，与WXML保持一致
     page: 1,
     pageSize: 10,
     hasMore: true,
     keyword: '',
+    searchKeyword: '', // 添加搜索输入框的值
     showCategoryModal: false,
     categoryName: '',
     editingCategory: null,
-    refreshing: false // 新增下拉刷新状态
+    refreshing: false,
+    loading: false
   },
 
   onLoad() {
@@ -62,8 +64,11 @@ Page({
 
   // 搜索输入
   onSearchInput(e) {
+    const value = e.detail.value || ''
+    
     this.setData({
-      keyword: e.detail.value
+      keyword: value,
+      searchKeyword: value
     })
   },
 
@@ -113,10 +118,13 @@ Page({
   loadNotes() {
     if (!this.data.hasMore) return
 
+    this.setData({ loading: true })
+
     let url = `${app.globalData.baseUrl}/notes?page=${this.data.page}&page_size=${this.data.pageSize}`
     
-    if (this.data.currentCategory) {
-      url += `&category_id=${this.data.currentCategory.id}`
+    // 修复分类筛选逻辑
+    if (this.data.selectedCategoryId && this.data.selectedCategoryId !== 0) {
+      url += `&category_id=${this.data.selectedCategoryId}`
     }
     
     if (this.data.keyword) {
@@ -134,7 +142,7 @@ Page({
           const { notes = [], total = 0 } = res.data.data || {}
           this.setData({
             notes: this.data.page === 1 ? notes : [...this.data.notes, ...notes],
-            hasMore: this.data.notes.length < total
+            hasMore: (this.data.page === 1 ? notes.length : this.data.notes.length + notes.length) < total
           })
         } else {
           console.error('加载笔记失败:', res)
@@ -150,6 +158,9 @@ Page({
           title: '网络错误',
           icon: 'none'
         })
+      },
+      complete: () => {
+        this.setData({ loading: false })
       }
     })
   },
@@ -166,12 +177,14 @@ Page({
   // 点击分类
   onCategoryTap(e) {
     const categoryId = parseInt(e.currentTarget.dataset.id)
+    
     this.setData({
-      currentCategory: categoryId || null,  // 如果是0，则设置为null
+      selectedCategoryId: categoryId,
       page: 1,
       notes: [],
       hasMore: true,
-      keyword: ''  // 清空搜索关键词
+      keyword: '',  // 切换分类时清空搜索关键词
+      searchKeyword: ''  // 同时清空搜索输入框的值
     }, () => {
       this.loadNotes()
     })
@@ -318,8 +331,8 @@ Page({
             icon: 'success'
           })
           // 如果删除的是当前选中的分类，重置选中状态
-          if (this.data.currentCategory === editingCategory.id) {
-            this.setData({ currentCategory: null })
+          if (this.data.selectedCategoryId === editingCategory.id) {
+            this.setData({ selectedCategoryId: null })
           }
           this.loadCategories()
           this.loadNotes()

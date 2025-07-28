@@ -242,11 +242,8 @@
 }
 
 .note-time {
-  color: #888;
-  font-size: 22rpx;
-  background: #f5f5f5;
-  border-radius: 8rpx;
-  padding: 4rpx 12rpx;
+  font-size: 24rpx;
+  color: #999;
 }
 
 .note-category {

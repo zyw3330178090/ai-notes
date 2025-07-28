@@ -63,6 +63,26 @@ func (h *NoteHandler) CreateNoteFromURL(c *gin.Context) {
 	})
 }
 
+// FetchContentFromURL 从URL获取内容（不保存到数据库）
+func (h *NoteHandler) FetchContentFromURL(c *gin.Context) {
+	var req service.CreateNoteFromURLRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的请求参数"})
+		return
+	}
+
+	content, err := h.noteService.FetchContentFromURL(&req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "获取成功",
+		"data":    content,
+	})
+}
+
 // GetNotes 获取笔记列表
 func (h *NoteHandler) GetNotes(c *gin.Context) {
 	userID := middleware.GetUserID(c)
@@ -87,9 +107,11 @@ func (h *NoteHandler) GetNotes(c *gin.Context) {
 	var total int64
 	var err error
 
+	// 如果有搜索关键词，使用新的搜索方法（支持分类+全文搜索）
 	if keyword != "" {
-		notes, total, err = h.noteService.SearchNotes(userID, keyword, page, pageSize)
+		notes, total, err = h.noteService.SearchNotes(userID, keyword, categoryID, page, pageSize)
 	} else {
+		// 没有搜索关键词，使用原有的分类筛选方法
 		notes, total, err = h.noteService.GetNotes(userID, categoryID, page, pageSize)
 	}
 
