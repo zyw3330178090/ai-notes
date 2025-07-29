@@ -1,0 +1,406 @@
+/* pages/editor/index.wxss */
+/* 笔记编辑器样式 */
+.container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f5f5f5;
+}
+
+/* 自定义导航栏 */
+.custom-nav {
+  background: #fff;
+  border-bottom: 1rpx solid #eee;
+  padding: 20rpx 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.nav-content {
+  display: flex;
+  align-items: center;
+  padding: 0 30rpx;
+}
+
+.back-btn {
+  padding: 10rpx;
+  margin-right: 20rpx;
+}
+
+.back-icon {
+  font-size: 36rpx;
+  color: #333;
+}
+
+.nav-title {
+  font-size: 32rpx;
+  font-weight: 500;
+  color: #333;
+}
+
+/* 编辑器内容区域 */
+.editor-content {
+  flex: 1;
+  padding: 30rpx;
+  overflow-y: auto;
+}
+
+/* 标题区域样式 */
+.title-section {
+  margin-bottom: 30rpx;
+}
+
+.title-input {
+  width: 100%;
+  min-height: 80rpx;
+  padding: 20rpx;
+  border: 1rpx solid #ddd;
+  border-radius: 8rpx;
+  font-size: 32rpx;
+  background: #fff;
+  box-sizing: border-box;
+  font-weight: 500;
+  line-height: 1.4;
+  resize: none;
+  word-wrap: break-word;
+  word-break: break-all;
+}
+
+/* 分类区域样式 */
+.category-section {
+  margin-bottom: 30rpx;
+}
+
+.category-picker {
+  width: 100%;
+}
+
+.picker-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx;
+  border: 1rpx solid #ddd;
+  border-radius: 8rpx;
+  background: #fff;
+  font-size: 28rpx;
+}
+
+.picker-label {
+  color: #666;
+}
+
+.picker-value {
+  color: #333;
+  font-weight: 500;
+}
+
+.picker-arrow {
+  color: #999;
+  font-size: 24rpx;
+}
+
+/* 内容区域样式 */
+.content-area {
+  flex: 1;
+  background: #fff;
+  border-radius: 8rpx;
+  overflow: hidden;
+}
+
+/* 工具栏样式 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  padding: 20rpx;
+  border-bottom: 1rpx solid #eee;
+  background: #f8f8f8;
+}
+
+.toolbar-item {
+  width: 60rpx;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 10rpx;
+  border-radius: 6rpx;
+  background: #fff;
+  border: 1rpx solid #ddd;
+}
+
+.toolbar-item.active {
+  background: #007aff;
+  color: #fff;
+  border-color: #007aff;
+}
+
+.toolbar-divider {
+  width: 1rpx;
+  height: 40rpx;
+  background: #ddd;
+  margin: 0 10rpx;
+}
+
+.iconfont {
+  font-size: 24rpx;
+  font-weight: bold;
+}
+
+/* 内容滚动区域 */
+.content-scroll {
+  flex: 1;
+  height: 500rpx;
+}
+
+.content-wrapper {
+  padding: 20rpx;
+}
+
+.content-textarea {
+  width: 100%;
+  min-height: 400rpx;
+  padding: 20rpx;
+  border: none;
+  font-size: 28rpx;
+  line-height: 1.6;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+/* 操作按钮 */
+.action-buttons {
+  display: flex;
+  padding: 30rpx;
+  background: #fff;
+  border-top: 1rpx solid #eee;
+}
+
+.btn {
+  flex: 1;
+  height: 80rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8rpx;
+  font-size: 32rpx;
+  font-weight: 500;
+  margin: 0 10rpx;
+}
+
+.btn-cancel {
+  background: #f5f5f5;
+  color: #666;
+}
+
+.btn-save {
+  background: #007aff;
+  color: #fff;
+}
+
+/* AI功能面板 */
+.feature-panel {
+  position: fixed;
+  bottom: 120rpx;
+  right: 30rpx;
+  background: #fff;
+  border-radius: 16rpx;
+  box-shadow: 0 8rpx 32rpx rgba(0,0,0,0.15);
+  transform: scale(0);
+  transform-origin: bottom right;
+  transition: transform 0.3s ease;
+  z-index: 1000;
+}
+
+.feature-panel.show {
+  transform: scale(1);
+}
+
+.feature-list {
+  padding: 20rpx;
+}
+
+.feature-item {
+  display: flex;
+  align-items: center;
+  padding: 20rpx;
+  border-radius: 12rpx;
+  margin-bottom: 10rpx;
+  transition: background-color 0.2s ease;
+}
+
+.feature-item:last-child {
+  margin-bottom: 0;
+}
+
+.feature-item:active {
+  background: #f5f5f5;
+}
+
+.feature-item-icon {
+  font-size: 32rpx;
+  margin-right: 16rpx;
+}
+
+.feature-item-text {
+  font-size: 28rpx;
+  color: #333;
+}
+
+/* AI功能按钮 */
+.feature-btn {
+  position: fixed;
+  bottom: 30rpx;
+  right: 30rpx;
+  width: 100rpx;
+  height: 100rpx;
+  background: #007aff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8rpx 32rpx rgba(0,122,255,0.3);
+  transition: all 0.3s ease;
+  z-index: 1001;
+}
+
+.feature-btn.active {
+  background: #ff3b30;
+  transform: rotate(45deg);
+}
+
+.feature-btn-icon {
+  font-size: 48rpx;
+  color: #fff;
+  font-weight: 300;
+}
+
+/* 加载状态 */
+.loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.loading-content {
+  background: #fff;
+  padding: 40rpx;
+  border-radius: 16rpx;
+  text-align: center;
+}
+
+.loading-spinner {
+  width: 60rpx;
+  height: 60rpx;
+  border: 4rpx solid #f3f3f3;
+  border-top: 4rpx solid #007aff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 20rpx;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.loading-text {
+  font-size: 28rpx;
+  color: #333;
+}
+
+/* 弹窗样式 */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s ease;
+}
+
+.modal.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+.modal-content {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 40rpx;
+  margin: 40rpx;
+  width: calc(100% - 80rpx);
+  max-width: 600rpx;
+  box-shadow: 0 20rpx 60rpx rgba(0,0,0,0.2);
+  transform: scale(0.8);
+  transition: transform 0.3s ease;
+}
+
+.modal.show .modal-content {
+  transform: scale(1);
+}
+
+.modal-title {
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 20rpx;
+  text-align: center;
+}
+
+.modal-message {
+  font-size: 28rpx;
+  color: #666;
+  margin-bottom: 30rpx;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 20rpx;
+  border: 1rpx solid #ddd;
+  border-radius: 8rpx;
+  font-size: 28rpx;
+  margin-bottom: 30rpx;
+  box-sizing: border-box;
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 20rpx;
+}
+
+.modal-buttons .btn {
+  flex: 1;
+  padding: 20rpx;
+  border-radius: 8rpx;
+  font-size: 28rpx;
+  text-align: center;
+  border: none;
+}
+
+.modal-buttons .cancel {
+  background: #f5f5f5;
+  color: #666;
+}
+
+.modal-buttons .confirm {
+  background: #007aff;
+  color: #fff;
+} 

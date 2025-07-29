@@ -1,0 +1,40 @@
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log
+
+# 编辑器文件
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 后端
+backend/uploads/
+backend/tmp/
+backend/logs/
+backend/bin/
+__debug_bin
+
+# 前端
+frontend/node_modules/
+frontend/miniprogram_npm/
+frontend/dist/
+frontend/project.private.config.json
+
+# 依赖文件
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# 临时文件
+*.tmp
+*~
+
+# 本地配置文件
+*.local.yaml
+*.local.yml
+*.local.json

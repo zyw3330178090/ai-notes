@@ -1,0 +1,169 @@
+/* pages/ai/index.wxss */
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #f5f5f5;
+}
+
+/* 聊天容器 */
+.chat-container {
+  flex: 1;
+  padding: 20rpx;
+  overflow-y: auto;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 30rpx;
+}
+
+/* 消息样式 */
+.message {
+  display: flex;
+  gap: 20rpx;
+  max-width: 80%;
+}
+
+.message.user {
+  flex-direction: row-reverse;
+  align-self: flex-end;
+}
+
+.message.assistant {
+  align-self: flex-start;
+}
+
+.message.system {
+  align-self: center;
+  max-width: 90%;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 20rpx;
+  padding: 20rpx;
+  margin: 20rpx 0;
+}
+
+.avatar {
+  width: 80rpx;
+  height: 80rpx;
+  flex-shrink: 0;
+}
+
+.avatar-icon {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border-radius: 50%;
+  font-size: 40rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+.message-content {
+  padding: 20rpx 30rpx;
+  border-radius: 20rpx;
+  font-size: 28rpx;
+  line-height: 1.6;
+  position: relative;
+  word-break: break-all;
+  white-space: pre-line;
+}
+
+.user .message-content {
+  background: #1296db;
+  color: white;
+}
+
+.assistant .message-content {
+  background: white;
+  color: #333;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 输入区域 */
+.input-container {
+  padding: 20rpx 24rpx;
+  background: white;
+  border-top: 2rpx solid #eee;
+}
+
+.input-wrapper {
+  display: flex;
+  align-items: flex-end;
+  gap: 10rpx;
+  background: #f5f5f5;
+  border-radius: 20rpx;
+  padding: 8rpx;
+  min-height: 60rpx;
+  box-sizing: border-box;
+}
+
+.input {
+  flex: 1;
+  font-size: 28rpx;
+  line-height: 1.2;
+  border: none;
+  background: transparent;
+  padding: 8rpx 20rpx;
+  border-radius: 15rpx;
+  resize: none;
+  word-wrap: break-word;
+  word-break: break-all;
+  max-height: 200rpx;
+  min-height: 40rpx;
+  height: auto;
+  overflow-y: auto;
+  vertical-align: top;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.send-btn {
+  padding: 0 36rpx;
+  background: #1296db;
+  color: #fff;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15rpx;
+  font-size: 28rpx;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+
+.send-btn.active {
+  background: #1296db;
+}
+
+/* 加载动画 */
+.typing-indicator {
+  display: flex;
+  gap: 8rpx;
+  padding: 10rpx 0;
+}
+
+.dot {
+  width: 12rpx;
+  height: 12rpx;
+  background: #999;
+  border-radius: 50%;
+  animation: bounce 1.4s infinite ease-in-out;
+}
+
+.dot:nth-child(1) { animation-delay: -0.32s; }
+.dot:nth-child(2) { animation-delay: -0.16s; }
+
+@keyframes bounce {
+  0%, 80%, 100% { 
+    transform: scale(0);
+  } 
+  40% { 
+    transform: scale(1.0);
+  }
+} 

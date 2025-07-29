@@ -1,0 +1,11 @@
+<view class="login-bg">
+  <image class="bg-img" src="../../assets/images/background.png" mode="aspectFill"></image>
+  <view class="login-content">
+    <!-- 其他登录内容保持不变 -->
+    <view class="logo-wrapper">
+      <image class="logo" src="/assets/images/default-avatar.png" mode="aspectFit"></image>
+    </view>
+    <view class="login-title">AI智能笔记</view>
+    <button class="login-btn" open-type="getUserInfo" bindtap="wechatLogin">微信一键登录</button>
+  </view>
+</view> 
