@@ -16,7 +16,9 @@ Page({
     loadingText: '',
     isContentChanged: false, // 添加内容修改标记
     showLinkImportModal: false, // 链接导入弹窗
-    importUrl: '' // 导入链接
+    importUrl: '', // 导入链接
+    importedFromUrl: false, // 标记是否从链接导入
+    importedUrl: '' // 记录从哪个链接导入的URL
   },
 
   // 添加一个标记来避免重复提示
@@ -179,11 +181,31 @@ Page({
 
     this.setData({ loading: true })
 
-    const url = note.id ? 
-      `${app.globalData.baseUrl}/notes/${note.id}` :
-      `${app.globalData.baseUrl}/notes`
+    // 检查是否是从链接导入的内容
+    const isFromUrl = this.data.importedFromUrl && this.data.importedUrl
 
-    const method = note.id ? 'PUT' : 'POST'
+    let url, method, data
+
+    if (isFromUrl && !note.id) {
+      // 新笔记且从链接导入，使用from-url接口
+      url = `${app.globalData.baseUrl}/notes/from-url`
+      method = 'POST'
+      data = {
+        url: this.data.importedUrl,
+        category_id: note.category_id || this.data.categories[0].id
+      }
+    } else {
+      // 编辑现有笔记或手动创建的笔记，使用普通接口
+      url = note.id ? 
+        `${app.globalData.baseUrl}/notes/${note.id}` :
+        `${app.globalData.baseUrl}/notes`
+      method = note.id ? 'PUT' : 'POST'
+      data = {
+        title: note.title,
+        content: note.content,
+        category_id: note.category_id || this.data.categories[0].id
+      }
+    }
 
     wx.request({
       url,
@@ -192,14 +214,14 @@ Page({
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${app.globalData.token}`
       },
-      data: {
-        title: note.title,
-        content: note.content,
-        category_id: note.category_id || this.data.categories[0].id // 确保有分类ID
-      },
+      data,
       success: (res) => {
         if (res.statusCode === 200 || res.statusCode === 201) {
-          this.setData({ isContentChanged: false }) // 重置修改标记
+          this.setData({ 
+            isContentChanged: false,
+            importedFromUrl: false, // 重置导入标记
+            importedUrl: '' // 清空导入的URL
+          })
           wx.showToast({
             title: '保存成功',
             icon: 'success'
@@ -304,49 +326,11 @@ Page({
       return
     }
 
-    this.setData({ 
-      loading: true,
-      loadingText: '正在生成思维导图...',
-      showFeaturePanel: false
-    })
+    this.setData({ showFeaturePanel: false })
 
-    wx.request({
-      url: `${app.globalData.baseUrl}/mindmap`,
-      method: 'POST',
-      header: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${app.globalData.token}`
-      },
-      data: {
-        title: note.title,
-        content: note.content
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          wx.showModal({
-            title: '思维导图',
-            content: JSON.stringify(res.data.data, null, 2),
-            showCancel: false
-          })
-        } else {
-          wx.showToast({
-            title: res.data.error || '生成思维导图失败',
-            icon: 'none'
-          })
-        }
-      },
-      fail: () => {
-        wx.showToast({
-          title: '网络错误',
-          icon: 'none'
-        })
-      },
-      complete: () => {
-        this.setData({ 
-          loading: false,
-          loadingText: ''
-        })
-      }
+    // 跳转到思维导图页面
+    wx.navigateTo({
+      url: `/pages/mindmap/index?title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}`
     })
   },
 
@@ -665,14 +649,16 @@ Page({
   hideLinkImportModal() {
     this.setData({
       showLinkImportModal: false,
-      importUrl: ''
+      importUrl: '',
+      importedFromUrl: false, // 隐藏弹窗时重置导入标记
+      importedUrl: ''
     })
   },
 
   confirmLinkImport() {
-    const { importUrl } = this.data
+    const importUrl = this.data.importUrl.trim()
     
-    if (!importUrl.trim()) {
+    if (!importUrl) {
       wx.showToast({
         title: '请输入链接地址',
         icon: 'none'
@@ -680,12 +666,24 @@ Page({
       return
     }
 
+    // 从文本中提取链接
+    const extractedUrl = this.extractUrlFromText(importUrl)
+    
+    if (!extractedUrl) {
+      wx.showToast({
+        title: '未找到有效的链接，请检查输入内容',
+        icon: 'none',
+        duration: 3000
+      })
+      return
+    }
+
     // 验证链接格式
-    const isValid = this.isValidUrl(importUrl)
+    const isValid = this.isValidUrl(extractedUrl)
     
     if (!isValid) {
       wx.showToast({
-        title: '请输入微信公众号、哔哩哔哩或抖音的有效链接',
+        title: '请输入微信公众号或哔哩哔哩的有效链接',
         icon: 'none',
         duration: 3000
       })
@@ -695,7 +693,9 @@ Page({
     this.setData({
       loading: true,
       loadingText: '正在导入内容...',
-      showLinkImportModal: false
+      showLinkImportModal: false,
+      importedFromUrl: true, // 标记从链接导入
+      importedUrl: extractedUrl // 记录导入的URL
     })
 
     // 调用后端API导入内容
@@ -707,7 +707,7 @@ Page({
         'Content-Type': 'application/json'
       },
       data: {
-        url: importUrl,
+        url: extractedUrl,
         category_id: this.data.note.category_id
       },
       success: (res) => {
@@ -718,7 +718,9 @@ Page({
             'note.title': fetchedContent.title || this.data.note.title,
             'note.content': fetchedContent.content || this.data.note.content,
             importUrl: '',
-            isContentChanged: true // 标记内容已修改，需要保存
+            isContentChanged: true, // 标记内容已修改，需要保存
+            importedFromUrl: true, // 标记从链接导入
+            importedUrl: extractedUrl // 记录导入的URL
           })
           
           wx.showToast({
@@ -756,16 +758,33 @@ Page({
     })
   },
 
+  // 从文本中提取链接
+  extractUrlFromText(text) {
+    // 支持的平台链接正则表达式
+    const urlPatterns = [
+      /https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+/g,  // 微信公众号
+      /https?:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+/g,  // 哔哩哔哩
+      /https?:\/\/b23\.tv\/[a-zA-Z0-9]+/g                     // 哔哩哔哩短链接
+    ]
+    
+    // 遍历所有模式，找到第一个匹配的链接
+    for (const pattern of urlPatterns) {
+      const matches = text.match(pattern)
+      if (matches && matches.length > 0) {
+        return matches[0] // 返回第一个匹配的链接
+      }
+    }
+    
+    return null // 没有找到有效链接
+  },
+
   // 验证URL格式
   isValidUrl(url) {
     // 检查是否是支持的平台链接
     const supportedPatterns = [
       /^https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+$/,  // 微信公众号
       /^https?:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+/,  // 哔哩哔哩
-      /^https?:\/\/b23\.tv\/[a-zA-Z0-9]+/,                    // 哔哩哔哩短链接
-      /^https?:\/\/www\.douyin\.com\/video\/[0-9]+/,          // 抖音
-      /^https?:\/\/v\.douyin\.com\/[a-zA-Z0-9]+/,             // 抖音短链接
-      /^https?:\/\/www\.iesdouyin\.com\/share\/video\/[0-9]+/ // 抖音分享链接
+      /^https?:\/\/b23\.tv\/[a-zA-Z0-9]+/                     // 哔哩哔哩短链接
     ]
     
     return supportedPatterns.some(pattern => pattern.test(url))

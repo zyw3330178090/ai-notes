@@ -88,6 +88,7 @@ func main() {
 			auth.GET("/notes/:id", noteHandler.GetNoteByID)
 			auth.PUT("/notes/:id", noteHandler.UpdateNote)
 			auth.DELETE("/notes/:id", noteHandler.DeleteNote)
+			auth.POST("/notes/fetch-content", noteHandler.FetchContentFromURL)
 
 			// AI相关
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)

@@ -40,16 +40,8 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 		CategoryID: req.CategoryID,
 		UserID:     userID,
 		// 明确设置来源相关字段的默认值
-		SourceType:     "manual", // 手动创建的笔记
-		SourceURL:      "",
-		SourceAuthor:   "",
-		SourcePlatform: "",
-		// PublishTime 保持为零值，数据库会处理为NULL
-		// 音频相关字段使用默认值
-		AudioURL:      "",
-		AudioDuration: 0,
-		AudioStatus:   "pending",
-		AudioError:    "",
+		SourceType: "manual", // 手动创建的笔记
+		SourceURL:  "",
 	}
 
 	if err := s.db.Create(note).Error; err != nil {
@@ -199,7 +191,6 @@ type CreateNoteFromURLRequest struct {
 var contentFetchers = map[string]ContentFetcher{
 	"wechat":   NewWeChatFetcher(),
 	"bilibili": NewBilibiliFetcher(),
-	"douyin":   NewDouyinFetcher(),
 }
 
 // CreateNoteFromURL 从URL创建笔记
@@ -218,11 +209,6 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 				fetcher = f
 				break
 			}
-		case *DouyinFetcher:
-			if f.(*DouyinFetcher).isValidURL(req.URL) {
-				fetcher = f
-				break
-			}
 		}
 	}
 
@@ -236,18 +222,23 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 		return nil, fmt.Errorf("获取内容失败: %v", err)
 	}
 
+	// 添加调试日志
+	fmt.Printf("DEBUG: content.Platform = %s\n", content.Platform)
+	fmt.Printf("DEBUG: content.SourceURL = %s\n", content.SourceURL)
+
 	// 创建笔记
 	note := &model.Note{
-		Title:          content.Title,
-		Content:        content.Content,
-		UserID:         userID,
-		CategoryID:     req.CategoryID,
-		SourceType:     content.Platform,
-		SourceURL:      content.SourceURL,
-		SourceAuthor:   content.Author,
-		SourcePlatform: content.Platform,
-		PublishTime:    content.PublishTime, // 现在是指针类型，可以直接赋值
+		Title:      content.Title,
+		Content:    content.Content,
+		UserID:     userID,
+		CategoryID: req.CategoryID,
+		SourceType: content.Platform,
+		SourceURL:  content.SourceURL,
 	}
+
+	// 添加调试日志
+	fmt.Printf("DEBUG: note.SourceType = %s\n", note.SourceType)
+	fmt.Printf("DEBUG: note.SourceURL = %s\n", note.SourceURL)
 
 	if err := s.db.Create(note).Error; err != nil {
 		return nil, err
@@ -269,11 +260,6 @@ func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*Fetch
 			}
 		case *BilibiliFetcher:
 			if f.(*BilibiliFetcher).IsValidURL(req.URL) {
-				fetcher = f
-				break
-			}
-		case *DouyinFetcher:
-			if f.(*DouyinFetcher).isValidURL(req.URL) {
 				fetcher = f
 				break
 			}

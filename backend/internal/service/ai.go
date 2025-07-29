@@ -115,7 +115,7 @@ func (s *AIService) GenerateSummary(content string) (string, error) {
 
 // Chat AI聊天
 func (s *AIService) Chat(messages []ChatMessage) (string, error) {
-	response, err := s.chatCompletion(messages, 0.7, 500)
+	response, err := s.chatCompletion(messages, 0.7, 2000)
 	if err != nil {
 		return "", err
 	}
@@ -215,7 +215,7 @@ func (s *AIService) Polish(content string) (string, error) {
 	messages := []ChatMessage{
 		{
 			Role:    "system",
-			Content: "你是一个专业的文字润色助手。请对输入的文本进行优化，遵循以下原则：\n1. 保持原文的核心意思和专业术语不变\n2. 改善语言表达的准确性和专业性\n3. 提高文字的可读性和流畅度\n4. 保持语言风格的一致性\n5. 纠正不恰当的表达\n6. 不要包含任何其他与原文不相关的话。比如‘润色后的内容如下’‘如果有其他需要’等等这些。",
+			Content: "你是一个专业的文字润色助手。请对输入的文本进行优化，遵循以下原则：\n1. 保持原文的核心意思和专业术语不变\n2. 改善语言表达的准确性和专业性\n3. 提高文字的可读性和流畅度\n4. 保持语言风格的一致性\n5. 纠正不恰当的表达\n6. 不要包含任何其他与原文不相关的话。比如‘润色后的内容如下’‘如果有其他需要’等等这些。\n7. 不要删除原文原有的一些信息，比如使用冒号表示的作者、来源、时间等信息，这些信息最好不要修改，用原文显示。",
 		},
 		{
 			Role:    "user",

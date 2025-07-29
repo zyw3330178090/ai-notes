@@ -148,11 +148,11 @@
   <view class="modal {{showLinkImportModal ? 'show' : ''}}">
     <view class="modal-content">
       <view class="modal-title">链接导入</view>
-      <view class="modal-message">请输入微信公众号、哔哩哔哩或抖音链接</view>
+      <view class="modal-message">请输入微信公众号或哔哩哔哩链接，支持从文本中自动提取链接</view>
       <input 
         class="modal-input"
         type="text"
-        placeholder="请输入链接地址"
+        placeholder="请输入链接地址或包含链接的文本"
         value="{{importUrl}}"
         bindinput="onImportUrlInput"
       />

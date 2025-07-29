@@ -15,8 +15,16 @@ database:
   charset: utf8mb4
   parseTime: true
   loc: Local
-  maxIdleConns: 10
-  maxOpenConns: 100
+  max_idle_conns: 10
+  max_open_conns: 100
+
+# B站采集配置
+bilibili:
+  api_key: "sk-28620a94060e447f978ab436bbad899b"
+  temp_dir: "./temp"
+  max_segment_duration: 180.0  # 3分钟
+  max_concurrency: 3           # 最大并发数
+  timeout: 60                  # 请求超时时间(秒)
 
 jwt:
   secret: your-secret-key

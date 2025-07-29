@@ -1,19 +1,49 @@
 package service
 
 import (
+	"ainotes/internal/config"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/ioutil"
+	"math"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/aliyun/aliyun-oss-go-sdk/oss"
 )
 
 // BilibiliFetcher B站内容采集器
 type BilibiliFetcher struct {
 	*BaseFetcher
+	audioProcessor *AudioProcessor
+}
+
+// AudioProcessor 音频处理器
+type AudioProcessor struct {
+	maxSegmentDuration float64 // 最大分段时长(3分钟 = 180秒)
+	tempDir            string
+	apiKey             string
+	maxConcurrency     int
+	timeout            int
+}
+
+// AudioSegment 音频分段
+type AudioSegment struct {
+	StartTime  float64 // 开始时间(秒)
+	EndTime    float64 // 结束时间(秒)
+	Duration   float64 // 时长(秒)
+	FilePath   string  // 分段文件路径
+	Transcript string  // 转写结果
 }
 
 // BilibiliVideoInfo B站视频信息
@@ -69,6 +99,13 @@ type BilibiliVideoInfo struct {
 func NewBilibiliFetcher() *BilibiliFetcher {
 	return &BilibiliFetcher{
 		BaseFetcher: NewBaseFetcher(),
+		audioProcessor: &AudioProcessor{
+			maxSegmentDuration: config.Config.Bilibili.MaxSegmentDuration,
+			tempDir:            config.Config.Bilibili.TempDir,
+			apiKey:             config.Config.Bilibili.APIKey,
+			maxConcurrency:     config.Config.Bilibili.MaxConcurrency,
+			timeout:            config.Config.Bilibili.Timeout,
+		},
 	}
 }
 
@@ -95,61 +132,424 @@ func (f *BilibiliFetcher) Fetch(url string) (*FetchedContent, error) {
 
 	fmt.Printf("获取到的视频信息: %+v\n", videoInfo)
 
-	// 获取字幕内容
-	subtitleContent := ""
-	if len(videoInfo.Data.Subtitle.List) > 0 {
-		fmt.Printf("发现字幕，URL: %s\n", videoInfo.Data.Subtitle.List[0].SubtitleURL)
-		subtitleContent, err = f.getSubtitleContent(videoInfo.Data.Subtitle.List[0].SubtitleURL)
-		if err != nil {
-			// 字幕获取失败不影响整体结果
-			fmt.Printf("获取字幕失败: %v\n", err)
-		}
+	// 下载视频并提取音频，直接上传到OSS
+	audioURL, err := f.downloadAndExtractAudio(url)
+	var transcript string
+	var sourceURL string
+	if err != nil {
+		fmt.Printf("下载音频失败: %v，继续处理其他信息\n", err)
+		// 如果下载失败，继续处理其他信息，SourceURL为null
+		sourceURL = ""
 	} else {
-		fmt.Println("未找到字幕")
+		fmt.Printf("音频已上传到OSS: %s\n", audioURL)
+		sourceURL = audioURL
+
+		// 直接使用OSS URL进行音频转文本
+		transcript, err = f.transcribeWithQwen(audioURL)
+		if err != nil {
+			fmt.Printf("音频转文本失败: %v\n", err)
+		} else {
+			fmt.Printf("音频转文本成功: %s\n", transcript)
+		}
 	}
 
 	// 构建内容
+	content := f.buildContent(videoInfo, transcript, sourceURL)
+	return content, nil
+}
+
+// downloadAndExtractAudio 下载视频并提取音频
+func (f *BilibiliFetcher) downloadAndExtractAudio(url string) (string, error) {
+	// 确保临时目录存在 - 使用绝对路径
+	tempDir, err := filepath.Abs(f.audioProcessor.tempDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to get absolute path: %v", err)
+	}
+
+	if err := os.MkdirAll(tempDir, 0755); err != nil {
+		return "", fmt.Errorf("failed to create temp directory: %v", err)
+	}
+
+	// 生成临时文件名
+	tempFile := filepath.Join(tempDir, fmt.Sprintf("bilibili_%d.mp3", time.Now().Unix()))
+
+	// 使用yt-dlp下载视频并提取音频
+	cmd := exec.Command("yt-dlp",
+		"-x",                    // 提取音频
+		"--audio-format", "mp3", // 音频格式
+		"--audio-quality", "0", // 最高质量
+		"-o", tempFile, // 输出文件
+		url)
+
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("yt-dlp failed: %v, output: %s", err, string(output))
+	}
+
+	// 检查文件是否存在
+	if _, err := os.Stat(tempFile); os.IsNotExist(err) {
+		return "", fmt.Errorf("audio file not found after download")
+	}
+
+	// 直接上传到OSS
+	objectName, err := f.uploadToOSS(tempFile)
+	if err != nil {
+		// 清理临时文件
+		os.Remove(tempFile)
+		return "", fmt.Errorf("上传到OSS失败: %v", err)
+	}
+
+	// 获取OSS URL
+	ossURL, err := f.getOSSURL(objectName)
+	if err != nil {
+		// 清理临时文件
+		os.Remove(tempFile)
+		return "", fmt.Errorf("获取OSS URL失败: %v", err)
+	}
+
+	// 清理临时文件
+	os.Remove(tempFile)
+
+	fmt.Printf("音频已上传到OSS: %s\n", ossURL)
+	return ossURL, nil
+}
+
+// buildContent 构建完整内容
+func (f *BilibiliFetcher) buildContent(videoInfo *BilibiliVideoInfo, transcript string, sourceURL string) *FetchedContent {
 	publishTime := time.Unix(videoInfo.Data.PublishTime, 0)
 	content := &FetchedContent{
 		Title:       videoInfo.Data.Title,
 		Author:      videoInfo.Data.Owner.Name,
-		SourceURL:   url,
+		SourceURL:   sourceURL, // 这里设置SourceURL，可能是OSS地址或空字符串
 		Platform:    f.GetPlatform(),
 		PublishTime: &publishTime,
 	}
 
-	// 组合内容
+	// 组合内容 - 每行一个信息
 	var contentBuilder strings.Builder
+
+	// 添加作者信息
+	if videoInfo.Data.Owner.Name != "" {
+		contentBuilder.WriteString(fmt.Sprintf("作者: %s\n", videoInfo.Data.Owner.Name))
+	}
+
+	// 添加发布时间
+	contentBuilder.WriteString(fmt.Sprintf("发布时间: %s\n", publishTime.Format("2006-01-02 15:04:05")))
 
 	// 添加视频时长
 	minutes := videoInfo.Data.Duration / 60
 	seconds := videoInfo.Data.Duration % 60
-	contentBuilder.WriteString(fmt.Sprintf("视频时长：%d分%d秒\n\n", minutes, seconds))
+	contentBuilder.WriteString(fmt.Sprintf("视频时长: %d分%d秒\n", minutes, seconds))
+
+	// 添加视频ID
+	contentBuilder.WriteString(fmt.Sprintf("视频ID: %s\n", videoInfo.Data.BVid))
 
 	// 添加视频描述
-	if videoInfo.Data.Description != "" {
-		contentBuilder.WriteString("视频描述：\n")
-		contentBuilder.WriteString(videoInfo.Data.Description)
-		contentBuilder.WriteString("\n\n")
+	if videoInfo.Data.Description != "" && videoInfo.Data.Description != "-" {
+		contentBuilder.WriteString(fmt.Sprintf("描述: %s\n", videoInfo.Data.Description))
 	}
 
 	// 添加动态内容
 	if videoInfo.Data.Dynamic != "" {
-		contentBuilder.WriteString("视频动态：\n")
-		contentBuilder.WriteString(videoInfo.Data.Dynamic)
-		contentBuilder.WriteString("\n\n")
+		contentBuilder.WriteString(fmt.Sprintf("动态: %s\n", videoInfo.Data.Dynamic))
 	}
 
-	// 添加字幕内容
-	if subtitleContent != "" {
-		contentBuilder.WriteString("视频字幕：\n")
-		contentBuilder.WriteString(subtitleContent)
+	// 添加统计信息
+	contentBuilder.WriteString(fmt.Sprintf("播放量: %d\n", videoInfo.Data.Stat.View))
+	contentBuilder.WriteString(fmt.Sprintf("弹幕数: %d\n", videoInfo.Data.Stat.Danmaku))
+	contentBuilder.WriteString(fmt.Sprintf("评论数: %d\n", videoInfo.Data.Stat.Reply))
+	contentBuilder.WriteString(fmt.Sprintf("收藏数: %d\n", videoInfo.Data.Stat.Favorite))
+	contentBuilder.WriteString(fmt.Sprintf("投币数: %d\n", videoInfo.Data.Stat.Coin))
+	contentBuilder.WriteString(fmt.Sprintf("分享数: %d\n", videoInfo.Data.Stat.Share))
+	contentBuilder.WriteString(fmt.Sprintf("点赞数: %d\n", videoInfo.Data.Stat.Like))
+
+	// 添加音频转写内容
+	if transcript != "" {
+		contentBuilder.WriteString(fmt.Sprintf("\n音频转写:\n%s\n", transcript))
 	}
 
 	content.Content = contentBuilder.String()
-	fmt.Printf("生成的内容：\n%s\n", content.Content)
+	return content
+}
 
-	return content, nil
+// processAudio 处理音频（支持分段）
+func (p *AudioProcessor) processAudio(audioPath string) (string, error) {
+	// 1. 分割音频
+	segments, err := p.splitAudio(audioPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to split audio: %v", err)
+	}
+
+	// 2. 并发转写所有分段
+	if err := p.transcribeSegments(segments); err != nil {
+		return "", fmt.Errorf("failed to transcribe segments: %v", err)
+	}
+
+	// 3. 合并转写结果
+	transcript := p.mergeTranscripts(segments)
+
+	// 4. 清理临时文件
+	p.cleanupSegments(segments)
+
+	return transcript, nil
+}
+
+// splitAudio 分割音频
+func (p *AudioProcessor) splitAudio(audioPath string) ([]AudioSegment, error) {
+	// 1. 获取音频总时长
+	duration, err := p.getAudioDuration(audioPath)
+	if err != nil {
+		return nil, err
+	}
+
+	// 2. 如果时长小于3分钟，直接返回
+	if duration <= p.maxSegmentDuration {
+		return []AudioSegment{{
+			StartTime: 0,
+			EndTime:   duration,
+			Duration:  duration,
+			FilePath:  audioPath,
+		}}, nil
+	}
+
+	// 3. 计算分段数量
+	segmentCount := int(math.Ceil(duration / p.maxSegmentDuration))
+	segments := make([]AudioSegment, segmentCount)
+
+	// 4. 使用FFmpeg分割音频
+	for i := 0; i < segmentCount; i++ {
+		startTime := float64(i) * p.maxSegmentDuration
+		endTime := math.Min(startTime+p.maxSegmentDuration, duration)
+
+		segmentPath := filepath.Join(p.tempDir, fmt.Sprintf("segment_%d.mp3", i))
+
+		// FFmpeg命令: ffmpeg -i input.mp3 -ss start_time -t duration -c copy output.mp3
+		cmd := exec.Command("ffmpeg",
+			"-i", audioPath,
+			"-ss", fmt.Sprintf("%.2f", startTime),
+			"-t", fmt.Sprintf("%.2f", endTime-startTime),
+			"-c", "copy",
+			"-y", // 覆盖输出文件
+			segmentPath)
+
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("failed to split audio segment %d: %v", i, err)
+		}
+
+		segments[i] = AudioSegment{
+			StartTime: startTime,
+			EndTime:   endTime,
+			Duration:  endTime - startTime,
+			FilePath:  segmentPath,
+		}
+	}
+
+	return segments, nil
+}
+
+// getAudioDuration 获取音频时长
+func (p *AudioProcessor) getAudioDuration(audioPath string) (float64, error) {
+	// 使用FFprobe获取音频时长
+	cmd := exec.Command("ffprobe",
+		"-v", "quiet",
+		"-show_entries", "format=duration",
+		"-of", "csv=p=0",
+		audioPath)
+
+	output, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get audio duration: %v", err)
+	}
+
+	duration, err := strconv.ParseFloat(strings.TrimSpace(string(output)), 64)
+	if err != nil {
+		return 0, fmt.Errorf("failed to parse duration: %v", err)
+	}
+
+	return duration, nil
+}
+
+// transcribeSegments 并发转写所有分段
+func (p *AudioProcessor) transcribeSegments(segments []AudioSegment) error {
+	var wg sync.WaitGroup
+	errChan := make(chan error, len(segments))
+
+	// 限制并发数量，避免API限制
+	semaphore := make(chan struct{}, p.maxConcurrency) // 使用配置中的并发数
+
+	for i := range segments {
+		wg.Add(1)
+		go func(segment *AudioSegment) {
+			defer wg.Done()
+
+			// 获取信号量
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+
+			// 转写音频分段
+			transcript, err := p.transcribeAudio(segment.FilePath)
+			if err != nil {
+				errChan <- fmt.Errorf("segment %d transcription failed: %v",
+					int(segment.StartTime/p.maxSegmentDuration), err)
+				return
+			}
+
+			segment.Transcript = transcript
+		}(&segments[i])
+	}
+
+	wg.Wait()
+	close(errChan)
+
+	// 检查是否有错误
+	for err := range errChan {
+		return err
+	}
+
+	return nil
+}
+
+// transcribeAudio 转写单个音频文件
+func (p *AudioProcessor) transcribeAudio(audioPath string) (string, error) {
+	// 1. 压缩音频文件以减小大小
+	compressedPath, err := p.compressAudio(audioPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to compress audio: %v", err)
+	}
+	defer os.Remove(compressedPath) // 清理压缩文件
+
+	// 2. 检查文件大小
+	fileInfo, err := os.Stat(compressedPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get file info: %v", err)
+	}
+
+	if fileInfo.Size() > 5*1024*1024 { // 5MB限制
+		return "", fmt.Errorf("audio file too large after compression: %d bytes", fileInfo.Size())
+	}
+
+	// 3. 构建请求 - 使用文件URL
+	requestBody := map[string]interface{}{
+		"model": "qwen-audio-asr",
+		"input": map[string]interface{}{
+			"audio": "file://" + compressedPath, // 使用文件URL
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal request: %v", err)
+	}
+
+	// 4. 发送请求
+	req, err := http.NewRequest("POST", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", strings.NewReader(string(jsonData)))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %v", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+p.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: time.Duration(p.timeout) * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to send request: %v", err)
+	}
+	defer resp.Body.Close()
+
+	// 5. 解析响应
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("failed to read response: %v", err)
+	}
+
+	var response struct {
+		Output struct {
+			Text string `json:"text"`
+		} `json:"output"`
+		Usage struct {
+			TotalTokens int `json:"total_tokens"`
+		} `json:"usage"`
+	}
+
+	if err := json.Unmarshal(body, &response); err != nil {
+		return "", fmt.Errorf("failed to parse response: %v, body: %s", err, string(body))
+	}
+
+	return response.Output.Text, nil
+}
+
+// compressAudio 压缩音频文件
+func (p *AudioProcessor) compressAudio(audioPath string) (string, error) {
+	// 生成压缩后的文件路径
+	compressedPath := strings.TrimSuffix(audioPath, filepath.Ext(audioPath)) + "_compressed.mp3"
+
+	// 使用FFmpeg压缩音频
+	cmd := exec.Command("ffmpeg",
+		"-i", audioPath,
+		"-acodec", "mp3",
+		"-ab", "64k", // 比特率64kbps
+		"-ar", "22050", // 采样率22.05kHz
+		"-ac", "1", // 单声道
+		"-y", // 覆盖输出文件
+		compressedPath)
+
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("ffmpeg compression failed: %v, output: %s", err, string(output))
+	}
+
+	// 检查压缩后的文件大小
+	fileInfo, err := os.Stat(compressedPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get compressed file info: %v", err)
+	}
+
+	fmt.Printf("原始文件大小: %d bytes, 压缩后大小: %d bytes\n",
+		func() int64 {
+			if info, err := os.Stat(audioPath); err == nil {
+				return info.Size()
+			}
+			return 0
+		}(), fileInfo.Size())
+
+	return compressedPath, nil
+}
+
+// mergeTranscripts 合并转写结果
+func (p *AudioProcessor) mergeTranscripts(segments []AudioSegment) string {
+	var builder strings.Builder
+
+	for i, segment := range segments {
+		if i > 0 {
+			// 在分段之间添加时间标记
+			builder.WriteString(fmt.Sprintf("\n\n[%s] ", p.formatTime(segment.StartTime)))
+		}
+
+		// 清理转写结果
+		transcript := strings.TrimSpace(segment.Transcript)
+		if transcript != "" {
+			builder.WriteString(transcript)
+		}
+	}
+
+	return builder.String()
+}
+
+// formatTime 格式化时间
+func (p *AudioProcessor) formatTime(seconds float64) string {
+	minutes := int(seconds) / 60
+	secs := int(seconds) % 60
+	return fmt.Sprintf("%02d:%02d", minutes, secs)
+}
+
+// cleanupSegments 清理临时文件
+func (p *AudioProcessor) cleanupSegments(segments []AudioSegment) {
+	for _, segment := range segments {
+		if segment.FilePath != "" && segment.FilePath != "" {
+			os.Remove(segment.FilePath)
+		}
+	}
 }
 
 // extractBVID 从URL中提取BVID
@@ -202,17 +602,10 @@ func (f *BilibiliFetcher) getVideoInfo(bvid string) (*BilibiliVideoInfo, error) 
 	}
 	defer resp.Body.Close()
 
-	// 打印响应状态和头部信息（调试用）
-	fmt.Printf("Response Status: %s\n", resp.Status)
-	fmt.Printf("Response Headers: %v\n", resp.Header)
-
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
-
-	// 打印响应内容（调试用）
-	fmt.Printf("Response Body: %s\n", string(body))
 
 	var videoInfo BilibiliVideoInfo
 	if err := json.Unmarshal(body, &videoInfo); err != nil {
@@ -224,45 +617,6 @@ func (f *BilibiliFetcher) getVideoInfo(bvid string) (*BilibiliVideoInfo, error) 
 	}
 
 	return &videoInfo, nil
-}
-
-// getSubtitleContent 获取字幕内容
-func (f *BilibiliFetcher) getSubtitleContent(url string) (string, error) {
-	if !strings.HasPrefix(url, "http") {
-		url = "https:" + url
-	}
-
-	resp, err := f.client.Get(url)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	// B站字幕是JSON格式
-	var subtitle struct {
-		Body []struct {
-			Content string  `json:"content"`
-			From    float64 `json:"from"`
-		} `json:"body"`
-	}
-
-	if err := json.Unmarshal(body, &subtitle); err != nil {
-		return "", err
-	}
-
-	// 提取纯文本
-	var textBuilder strings.Builder
-	for _, line := range subtitle.Body {
-		textBuilder.WriteString(line.Content)
-		textBuilder.WriteString("\n")
-	}
-
-	return textBuilder.String(), nil
 }
 
 // IsValidURL 验证是否为有效的B站视频URL
@@ -281,4 +635,152 @@ func (f *BilibiliFetcher) IsValidURL(url string) bool {
 	}
 
 	return false
+}
+
+// uploadToOSS 上传文件到OSS
+func (f *BilibiliFetcher) uploadToOSS(localFilePath string) (string, error) {
+	// OSS配置
+	endpoint := "oss-cn-beijing.aliyuncs.com"
+	accessKeyId := "LTAI5t9QbtVpoye6CnqVdX53"
+	accessKeySecret := "dgK9U533c2V4S0f5raG433J4NRp9zU"
+	bucketName := "wuya2"
+
+	// 生成唯一的文件名
+	fileName := filepath.Base(localFilePath)
+	objectName := fmt.Sprintf("bilibili/%d_%s", time.Now().Unix(), fileName)
+
+	// 创建OSSClient实例
+	client, err := oss.New(endpoint, accessKeyId, accessKeySecret)
+	if err != nil {
+		return "", fmt.Errorf("创建OSS客户端失败: %v", err)
+	}
+
+	// 获取存储空间
+	bucket, err := client.Bucket(bucketName)
+	if err != nil {
+		return "", fmt.Errorf("获取存储空间失败: %v", err)
+	}
+
+	// 上传文件
+	err = bucket.PutObjectFromFile(objectName, localFilePath)
+	if err != nil {
+		return "", fmt.Errorf("上传文件失败: %v", err)
+	}
+
+	fmt.Printf("文件上传成功: %s\n", objectName)
+	return objectName, nil
+}
+
+// getOSSURL 获取OSS文件URL
+func (f *BilibiliFetcher) getOSSURL(objectName string) (string, error) {
+	// OSS配置
+	endpoint := "oss-cn-beijing.aliyuncs.com"
+	accessKeyId := "LTAI5t9QbtVpoye6CnqVdX53"
+	accessKeySecret := "dgK9U533c2V4S0f5raG433J4NRp9zU"
+	bucketName := "wuya2"
+
+	// 创建OSSClient实例
+	client, err := oss.New(endpoint, accessKeyId, accessKeySecret)
+	if err != nil {
+		return "", fmt.Errorf("创建OSS客户端失败: %v", err)
+	}
+
+	// 获取存储空间
+	bucket, err := client.Bucket(bucketName)
+	if err != nil {
+		return "", fmt.Errorf("获取存储空间失败: %v", err)
+	}
+
+	// 获取文件的签名URL，有效期为1小时
+	signedURL, err := bucket.SignURL(objectName, oss.HTTPGet, 3600)
+	if err != nil {
+		return "", fmt.Errorf("获取签名URL失败: %v", err)
+	}
+
+	fmt.Printf("获取到OSS URL: %s\n", signedURL)
+	return signedURL, nil
+}
+
+// transcribeWithQwen 使用通义千问ASR进行音频转文本
+func (f *BilibiliFetcher) transcribeWithQwen(audioURL string) (string, error) {
+	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+	url := "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+
+	// 构建请求体
+	requestBody := map[string]interface{}{
+		"model": "qwen-audio-asr",
+		"input": map[string]interface{}{
+			"messages": []map[string]interface{}{
+				{
+					"role": "user",
+					"content": []map[string]interface{}{
+						{
+							"audio": audioURL,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", fmt.Errorf("序列化请求失败: %v", err)
+	}
+
+	// 创建请求
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
+	}
+
+	// 设置请求头
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	// 发送请求
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("发送请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	// 读取响应
+	body, err := ioutil.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("读取响应失败: %v", err)
+	}
+
+	fmt.Printf("ASR响应状态: %s\n", resp.Status)
+	fmt.Printf("ASR响应体: %s\n", string(body))
+
+	// 解析响应 - 适配实际格式
+	var response struct {
+		Output struct {
+			Choices []struct {
+				Message struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		} `json:"output"`
+		Usage struct {
+			AudioTokens  int `json:"audio_tokens"`
+			OutputTokens int `json:"output_tokens"`
+			InputTokens  int `json:"input_tokens"`
+		} `json:"usage"`
+	}
+
+	if err := json.Unmarshal(body, &response); err != nil {
+		return "", fmt.Errorf("解析响应失败: %v, body: %s", err, string(body))
+	}
+
+	// 提取转写文本
+	if len(response.Output.Choices) > 0 && len(response.Output.Choices[0].Message.Content) > 0 {
+		return response.Output.Choices[0].Message.Content[0].Text, nil
+	}
+
+	return "", fmt.Errorf("响应中没有找到转写文本")
 }

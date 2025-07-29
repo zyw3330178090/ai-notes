@@ -56,6 +56,14 @@ var Config = struct {
 			Temperature float64 `mapstructure:"temperature"`
 		} `mapstructure:"openai"`
 	} `mapstructure:"ai"`
+
+	Bilibili struct {
+		APIKey             string  `mapstructure:"api_key"`
+		TempDir            string  `mapstructure:"temp_dir"`
+		MaxSegmentDuration float64 `mapstructure:"max_segment_duration"`
+		MaxConcurrency     int     `mapstructure:"max_concurrency"`
+		Timeout            int     `mapstructure:"timeout"`
+	} `mapstructure:"bilibili"`
 }{}
 
 func InitConfig() {
