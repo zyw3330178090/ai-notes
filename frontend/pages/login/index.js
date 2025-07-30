@@ -51,14 +51,8 @@ Page({
               if (loginRes.statusCode === 200 && loginRes.data.code === 200) {
                 const { token, user } = loginRes.data.data
                 
-                // 检查用户信息是否完整
-                if (user.username && user.avatar) {
-                  // 用户信息完整，直接登录成功
-                  this.handleLoginSuccess(token, user)
-                } else {
-                  // 用户信息不完整，需要获取微信信息
-                  this.getUserProfileAndUpdate(user.id, token)
-                }
+                // 直接登录成功，用户信息可以在个人中心页面完善
+                this.handleLoginSuccess(token, user)
               } else {
                 wx.showToast({
                   title: loginRes.data.message || '登录失败',
@@ -95,70 +89,7 @@ Page({
     })
   },
 
-  // 获取用户信息并更新
-  getUserProfileAndUpdate(userId, token) {
-    wx.getUserProfile({
-      desc: '用于完善用户资料',
-      success: (userInfoRes) => {
-        console.log('获取用户信息成功:', userInfoRes)
-        const { nickName, avatarUrl } = userInfoRes.userInfo
-        
-        // 更新用户信息
-        wx.request({
-          url: `${app.globalData.baseUrl}/user/profile`,
-          method: 'PUT',
-          header: {
-            'Authorization': 'Bearer ' + token,
-            'Content-Type': 'application/json'
-          },
-          data: {
-            username: nickName || '微信用户',
-            avatar: avatarUrl || '/assets/images/default-avatar.png'
-          },
-          success: (updateRes) => {
-            if (updateRes.statusCode === 200) {
-              // 重新获取用户信息
-              this.getUpdatedUserInfo(token)
-            } else {
-              this.handleLoginSuccess(token, { id: userId })
-            }
-          },
-          fail: () => {
-            this.handleLoginSuccess(token, { id: userId })
-          }
-        })
-      },
-      fail: (error) => {
-        console.error('获取用户信息失败:', error)
-        wx.hideLoading()
-        wx.showToast({
-          title: '需要授权获取用户信息',
-          icon: 'none'
-        })
-      }
-    })
-  },
 
-  // 获取更新后的用户信息
-  getUpdatedUserInfo(token) {
-    wx.request({
-      url: `${app.globalData.baseUrl}/user/profile`,
-      method: 'GET',
-      header: {
-        'Authorization': 'Bearer ' + token
-      },
-      success: (res) => {
-        if (res.statusCode === 200 && res.data.code === 200) {
-          this.handleLoginSuccess(token, res.data.data)
-        } else {
-          this.handleLoginSuccess(token, {})
-        }
-      },
-      fail: () => {
-        this.handleLoginSuccess(token, {})
-      }
-    })
-  },
 
   // 处理登录成功
   handleLoginSuccess(token, user) {

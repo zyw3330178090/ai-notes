@@ -1,8 +1,39 @@
 package model
 
 import (
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
 	"time"
 )
+
+// Vector 向量类型，用于存储JSON格式的向量数据
+type Vector []float64
+
+// Value 实现driver.Valuer接口
+func (v Vector) Value() (driver.Value, error) {
+	if v == nil {
+		return nil, nil
+	}
+	return json.Marshal(v)
+}
+
+// Scan 实现sql.Scanner接口
+func (v *Vector) Scan(value interface{}) error {
+	if value == nil {
+		*v = nil
+		return nil
+	}
+
+	switch val := value.(type) {
+	case []byte:
+		return json.Unmarshal(val, v)
+	case string:
+		return json.Unmarshal([]byte(val), v)
+	default:
+		return errors.New("cannot scan non-string value into Vector")
+	}
+}
 
 // Note 笔记模型
 type Note struct {
@@ -18,6 +49,11 @@ type Note struct {
 	// 内容来源相关字段
 	SourceType string `gorm:"type:varchar(20);comment:'来源类型：manual/wechat/bilibili'" json:"source_type"`
 	SourceURL  string `gorm:"type:text;comment:'原始链接或OSS地址'" json:"source_url"`
+
+	// RAG检索相关字段
+	ContentVector   Vector     `gorm:"type:json;comment:'内容向量化字段，用于RAG检索'" json:"content_vector,omitempty"`
+	TitleVector     Vector     `gorm:"type:json;comment:'标题向量化字段，用于RAG检索'" json:"title_vector,omitempty"`
+	VectorUpdatedAt *time.Time `gorm:"comment:'向量更新时间'" json:"vector_updated_at,omitempty"`
 }
 
 // TableName 指定表名

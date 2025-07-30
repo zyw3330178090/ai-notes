@@ -10,12 +10,16 @@ import (
 
 // NoteService 笔记服务
 type NoteService struct {
-	db *gorm.DB
+	db         *gorm.DB
+	ragService *RAGService
 }
 
 // NewNoteService 创建笔记服务实例
-func NewNoteService(db *gorm.DB) *NoteService {
-	return &NoteService{db: db}
+func NewNoteService(db *gorm.DB, ragService *RAGService) *NoteService {
+	return &NoteService{
+		db:         db,
+		ragService: ragService,
+	}
 }
 
 // CreateNoteRequest 创建笔记请求
@@ -47,6 +51,17 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 	if err := s.db.Create(note).Error; err != nil {
 		return nil, err
 	}
+
+	// 异步生成向量
+	go func() {
+		if s.ragService != nil {
+			if err := s.ragService.UpdateNoteVectors(note.ID); err != nil {
+				fmt.Printf("生成笔记向量失败: %v\n", err)
+			} else {
+				fmt.Printf("笔记 %d 向量生成成功\n", note.ID)
+			}
+		}
+	}()
 
 	return note, nil
 }
@@ -103,6 +118,17 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 	if result.RowsAffected == 0 {
 		return errors.New("笔记不存在")
 	}
+
+	// 异步更新向量
+	go func() {
+		if s.ragService != nil {
+			if err := s.ragService.UpdateNoteVectors(noteID); err != nil {
+				fmt.Printf("更新笔记向量失败: %v\n", err)
+			} else {
+				fmt.Printf("笔记 %d 向量更新成功\n", noteID)
+			}
+		}
+	}()
 
 	return nil
 }

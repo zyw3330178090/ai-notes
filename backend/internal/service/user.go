@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -16,11 +17,15 @@ import (
 )
 
 type UserService struct {
-	db *gorm.DB
+	db            *gorm.DB
+	uploadService *UploadService
 }
 
 func NewUserService(db *gorm.DB) *UserService {
-	return &UserService{db: db}
+	return &UserService{
+		db:            db,
+		uploadService: NewUploadService(),
+	}
 }
 
 // WeChatLoginRequest 微信登录请求
@@ -148,6 +153,22 @@ func (s *UserService) UpdateUserProfile(userID uint, req *UpdateUserProfileReque
 		user.Avatar = req.Avatar
 	}
 	return s.db.Save(&user).Error
+}
+
+// UpdateUserAvatar 更新用户头像
+func (s *UserService) UpdateUserAvatar(userID uint, file *multipart.FileHeader) (string, error) {
+	// 上传头像到本地存储
+	avatarURL, err := s.uploadService.UploadAvatar(file, userID)
+	if err != nil {
+		return "", fmt.Errorf("上传头像失败: %v", err)
+	}
+
+	// 更新用户头像
+	if err := s.db.Model(&model.User{}).Where("id = ?", userID).Update("avatar", avatarURL).Error; err != nil {
+		return "", fmt.Errorf("更新用户头像失败: %v", err)
+	}
+
+	return avatarURL, nil
 }
 
 // generateToken 生成JWT token

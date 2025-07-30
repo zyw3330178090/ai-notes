@@ -8,6 +8,17 @@ interface RequestOptions {
   needToken?: boolean;
 }
 
+// 流式请求选项
+interface StreamRequestOptions {
+  url: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  data?: any;
+  needToken?: boolean;
+  onMessage?: (data: string) => void;
+  onError?: (error: string) => void;
+  onComplete?: () => void;
+}
+
 // 请求函数
 export const request = <T>(options: RequestOptions): Promise<T> => {
   const { url, method = 'GET', data, needToken = true } = options
@@ -52,6 +63,69 @@ export const request = <T>(options: RequestOptions): Promise<T> => {
       }
     })
   })
+}
+
+// 流式请求函数
+export const streamRequest = (options: StreamRequestOptions) => {
+  const { url, method = 'POST', data, needToken = true, onMessage, onError, onComplete } = options
+
+  // 构建请求头
+  const header: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Accept': 'text/event-stream'
+  }
+
+  // 如果需要token，添加到请求头
+  if (needToken && app.globalData.token) {
+    header['Authorization'] = `Bearer ${app.globalData.token}`
+  }
+
+  const requestTask = wx.request({
+    url: `${app.globalData.baseUrl}${url}`,
+    method,
+    data,
+    header,
+    success: (res: any) => {
+      if (res.statusCode === 401) {
+        // token失效，清除存储并跳转到登录页
+        wx.removeStorageSync('token')
+        app.globalData.token = null
+        app.globalData.userInfo = null
+        wx.redirectTo({
+          url: '/pages/login/index'
+        })
+        onError?.('未授权')
+        return
+      }
+      
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        // 处理流式响应
+        const responseText = res.data as string
+        const lines = responseText.split('\n')
+        
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.substring(6) // 移除 'data: ' 前缀
+            if (data.startsWith('[ERROR]')) {
+              onError?.(data.substring(7))
+            } else if (data.startsWith('[TIMEOUT]')) {
+              onError?.(data.substring(9))
+            } else if (data.trim()) {
+              onMessage?.(data)
+            }
+          }
+        }
+        onComplete?.()
+      } else {
+        onError?.('请求失败')
+      }
+    },
+    fail: (err) => {
+      onError?.(err.errMsg || '网络错误')
+    }
+  })
+
+  return requestTask
 }
 
 // 导出常用请求方法

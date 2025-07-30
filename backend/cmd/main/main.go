@@ -45,8 +45,9 @@ func main() {
 
 	// 初始化服务
 	userService := service.NewUserService(database.DB)
-	noteService := service.NewNoteService(database.DB)
 	aiService := service.NewAIService()
+	ragService := service.NewRAGService(database.DB, aiService)
+	noteService := service.NewNoteService(database.DB, ragService)
 	mindMapService := service.NewMindMapService(aiService)
 	categoryService := service.NewCategoryService(database.DB)
 	uploadService := service.NewUploadService()
@@ -54,7 +55,8 @@ func main() {
 	// 初始化处理器
 	userHandler := api.NewUserHandler(userService)
 	noteHandler := api.NewNoteHandler(noteService)
-	aiHandler := api.NewAIHandler(aiService)
+	aiHandler := api.NewAIHandler(aiService, ragService)
+	ragHandler := api.NewRAGHandler(ragService)
 	mindMapHandler := api.NewMindMapHandler(mindMapService)
 	categoryHandler := api.NewCategoryHandler(categoryService)
 	uploadHandler := api.NewUploadHandler(uploadService)
@@ -76,6 +78,7 @@ func main() {
 		auth.Use(middleware.JWTAuth())
 		auth.GET("/user/profile", userHandler.GetUserInfo)
 		auth.PUT("/user/profile", userHandler.UpdateUserProfile)
+		auth.POST("/user/avatar", userHandler.UploadAvatar)
 
 		// 需要认证的路由
 		auth = v1.Group("/")
@@ -93,7 +96,14 @@ func main() {
 			// AI相关
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)
 			auth.POST("/ai/chat", aiHandler.Chat)
+			auth.POST("/ai/chat/stream", aiHandler.ChatStream)
 			auth.POST("/ai/polish", aiHandler.Polish)
+
+			// RAG相关
+			auth.POST("/rag/query", ragHandler.RAGQuery)
+			auth.GET("/rag/search", ragHandler.SearchNotes)
+			auth.POST("/rag/vectors/:id", ragHandler.UpdateNoteVectors)
+			auth.POST("/rag/vectors/batch", ragHandler.BatchUpdateVectors)
 
 			// 思维导图相关
 			auth.POST("/mindmap", mindMapHandler.GenerateMindMap)

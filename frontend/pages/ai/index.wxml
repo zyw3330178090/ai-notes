@@ -10,11 +10,10 @@
     <view class="messages">
       <!-- 欢迎消息 -->
       <view class="message system">
-        <view class="message-content">你好！我是你的AI助手。我可以：
-          1. 解答该软件产品的功能和使用方法
-          2. 帮你检索笔记信息
-          3. 和你聊天，成为你的知心朋友
-        </view>
+        <view class="message-content">  你好！我是你的AI助手。我可以：
+  1. 解答该软件产品的功能和使用方法
+  2. 帮你检索笔记信息
+  3. 和你聊天，成为你的知心朋友</view>
       </view>
 
       <!-- 消息列表 -->
@@ -27,11 +26,15 @@
         <view class="avatar">
           <view class="avatar-icon">{{item.role === 'user' ? '👤' : '🤖'}}</view>
         </view>
-        <view class="message-content">{{item.content}}</view>
+        <view class="message-content">
+          <text>{{item.content}}</text>
+          <!-- 流式输出光标 -->
+          <text wx:if="{{isStreaming && index === messages.length - 1}}" class="cursor">|</text>
+        </view>
       </view>
 
       <!-- 加载状态 -->
-      <view class="message assistant" wx:if="{{loading}}">
+      <view class="message assistant" wx:if="{{loading && !isStreaming}}">
         <view class="avatar">
           <view class="avatar-icon">🤖</view>
         </view>
@@ -60,9 +63,14 @@
         cursor-spacing="10"
         fixed="{{false}}"
         disable-default-padding="{{true}}"
+        disabled="{{isStreaming}}"
       />
-      <view class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
+      <!-- 发送/取消按钮 -->
+      <view wx:if="{{!isStreaming}}" class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
         发送
+      </view>
+      <view wx:else class="cancel-btn" bindtap="cancelRequest">
+        取消
       </view>
     </view>
   </view>

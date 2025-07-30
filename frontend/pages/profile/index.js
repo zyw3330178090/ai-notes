@@ -15,10 +15,10 @@ Page({
    * 生命周期函数--监听页面加载
    */
   onLoad(options) {
-    this.getUserProfile();
+    this.loadUserProfile();
   },
 
-  getUserProfile() {
+  loadUserProfile() {
     const token = wx.getStorageSync('token');
     if (!token) {
       wx.redirectTo({ url: '/pages/login/index' });
@@ -82,16 +82,16 @@ Page({
   uploadAvatar(filePath) {
     const token = wx.getStorageSync('token');
     wx.uploadFile({
-      url: 'http://localhost:8080/api/v1/upload/image',
+      url: 'http://localhost:8080/api/v1/user/avatar',
       filePath: filePath,
-      name: 'file',
+      name: 'avatar',
       header: {
         'Authorization': 'Bearer ' + token
       },
       success: (res) => {
         const data = JSON.parse(res.data);
-        if (data.message === '上传成功') {
-          const avatarUrl = 'http://localhost:8080' + data.data.url;
+        if (data.message === '头像上传成功') {
+          const avatarUrl = 'http://localhost:8080' + data.data.avatar_url;
           this.setData({
             'userInfo.avatar': avatarUrl
           });
@@ -134,7 +134,7 @@ Page({
             'userInfo.username': this.data.tempUsername.trim()
           });
           // 重新获取用户信息确保数据同步
-          this.getUserProfile();
+          this.loadUserProfile();
         } else {
           wx.showToast({ title: '保存失败', icon: 'none' });
         }

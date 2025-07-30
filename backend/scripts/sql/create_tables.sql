@@ -36,12 +36,16 @@ CREATE TABLE `notes` (
   `updated_at` datetime(3) DEFAULT NULL,
   `source_type` varchar(20) DEFAULT NULL COMMENT '来源类型：manual/wechat/bilibili',
   `source_url` text COMMENT '原始链接或OSS地址',
+  `content_vector` JSON DEFAULT NULL COMMENT '内容向量化字段，用于RAG检索',
+  `title_vector` JSON DEFAULT NULL COMMENT '标题向量化字段，用于RAG检索',
+  `vector_updated_at` datetime(3) DEFAULT NULL COMMENT '向量更新时间',
   PRIMARY KEY (`id`),
   KEY `fk_notes_category` (`category_id`),
   KEY `idx_notes_user_id` (`user_id`),
   KEY `idx_notes_user_updated` (`user_id`, `updated_at` DESC),
   KEY `idx_notes_user_category` (`user_id`, `category_id`),
   KEY `idx_notes_source_type` (`source_type`),
+  KEY `idx_notes_vector_updated` (`vector_updated_at`),
   FULLTEXT KEY `ft_title_content` (`title`, `content`) /*!50100 WITH PARSER `ngram` */,
   CONSTRAINT `fk_notes_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -58,4 +62,14 @@ CREATE TABLE `audio_settings` (
   `updated_at` datetime(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_audio_settings_note_id` (`note_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci; 
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==================== 向量索引（需要MySQL 8.0.30+支持）====================
+-- 注意：以下索引需要在MySQL 8.0.30+版本中执行
+-- 如果使用阿里云RDS，可以使用以下SQL创建向量索引
+
+-- 为content_vector字段创建向量索引
+-- CREATE INDEX idx_notes_content_vector ON notes USING VECTOR (content_vector) WITH (dimension = 1536, distance_metric = 'cosine');
+
+-- 为title_vector字段创建向量索引  
+-- CREATE INDEX idx_notes_title_vector ON notes USING VECTOR (title_vector) WITH (dimension = 1536, distance_metric = 'cosine'); 

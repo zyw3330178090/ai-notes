@@ -69,7 +69,8 @@
   line-height: 1.6;
   position: relative;
   word-break: break-all;
-  white-space: pre-line;
+  white-space: pre-wrap;
+  word-wrap: break-word;
 }
 
 .user .message-content {
@@ -81,6 +82,18 @@
   background: white;
   color: #333;
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 流式输出光标 */
+.cursor {
+  animation: blink 1s infinite;
+  color: #1296db;
+  font-weight: bold;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 /* 输入区域 */
@@ -139,6 +152,25 @@
 
 .send-btn.active {
   background: #1296db;
+}
+
+/* 取消按钮 */
+.cancel-btn {
+  padding: 0 36rpx;
+  background: #ff4757;
+  color: #fff;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15rpx;
+  font-size: 28rpx;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+
+.cancel-btn:active {
+  background: #ff3742;
 }
 
 /* 加载动画 */

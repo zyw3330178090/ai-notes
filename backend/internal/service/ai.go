@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"ainotes/internal/config"
@@ -155,7 +156,7 @@ func (s *AIService) ClassifyIntent(userMessage string) (string, error) {
 }
 
 // ChatWithIntent 根据意图分类分流处理AI聊天
-func (s *AIService) ChatWithIntent(userID uint, userMsg string) (string, error) {
+func (s *AIService) ChatWithIntent(userID uint, userMsg string, ragService *RAGService) (string, error) {
 	intent, err := s.ClassifyIntent(userMsg)
 	if err != nil {
 		return "", errors.New("意图分类失败: " + err.Error())
@@ -192,16 +193,20 @@ func (s *AIService) ChatWithIntent(userID uint, userMsg string) (string, error) 
 		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
 		return s.Chat(messages)
 	case "笔记检索":
-		sysPrompt := ChatMessage{
-			Role:    "system",
-			Content: "回答笔记检索待完成即可",
+		// 使用RAG服务进行笔记检索和回答
+		if ragService != nil {
+			ragResponse, err := ragService.RAGQuery(userID, userMsg)
+			if err != nil {
+				return fmt.Sprintf("笔记检索失败：%v", err), nil
+			}
+			return ragResponse.Answer, nil
+		} else {
+			return "抱歉，笔记检索功能暂时不可用。", nil
 		}
-		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
-		return s.Chat(messages)
 	case "聊天":
 		sysPrompt := ChatMessage{
 			Role:    "system",
-			Content: "你是一个专业的AI助手，可以和用户进行自然聊天，回答各种问题。请用简洁、友好的语言回复。",
+			Content: "你是一个专业的AI助手，可以和用户进行自然聊天，回答各种问题。请用简洁、友好的语言回复。用户问你是谁，你不要回答自己是通义千问，而是用户的AI小助手。",
 		}
 		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
 		return s.Chat(messages)
@@ -245,11 +250,27 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 		return nil, errors.New("API密钥未配置")
 	}
 
-	requestBody := ChatRequest{
-		Model:       s.model,
-		Messages:    messages,
-		Temperature: temperature,
-		MaxTokens:   maxTokens,
+	var requestBody interface{}
+	if s.provider == "aliyun" {
+		// 阿里云DashScope格式
+		requestBody = map[string]interface{}{
+			"model": s.model,
+			"input": map[string]interface{}{
+				"messages": messages,
+			},
+			"parameters": map[string]interface{}{
+				"temperature": temperature,
+				"max_tokens":  maxTokens,
+			},
+		}
+	} else {
+		// OpenAI格式
+		requestBody = ChatRequest{
+			Model:       s.model,
+			Messages:    messages,
+			Temperature: temperature,
+			MaxTokens:   maxTokens,
+		}
 	}
 
 	jsonBody, err := json.Marshal(requestBody)
@@ -257,7 +278,15 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 		return nil, fmt.Errorf("序列化请求失败: %v", err)
 	}
 
-	fmt.Printf("请求URL: %s\n", s.baseURL+"/chat/completions")
+	// 根据提供商确定API端点
+	var apiEndpoint string
+	if s.provider == "aliyun" {
+		apiEndpoint = "/services/aigc/text-generation/generation"
+	} else {
+		apiEndpoint = "/chat/completions"
+	}
+
+	fmt.Printf("请求URL: %s\n", s.baseURL+apiEndpoint)
 	fmt.Printf("请求体: %s\n", string(jsonBody))
 
 	// 创建带有超时的客户端
@@ -282,7 +311,7 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 			time.Sleep(time.Duration(i) * 2 * time.Second) // 递增的重试延迟
 		}
 
-		req, err := http.NewRequest("POST", s.baseURL+"/chat/completions", bytes.NewBuffer(jsonBody))
+		req, err := http.NewRequest("POST", s.baseURL+apiEndpoint, bytes.NewBuffer(jsonBody))
 		if err != nil {
 			lastErr = fmt.Errorf("创建请求失败: %v", err)
 			continue
@@ -333,9 +362,44 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 		}
 
 		var response ChatResponse
-		if err := json.Unmarshal(body, &response); err != nil {
-			lastErr = fmt.Errorf("解析响应失败: %v", err)
-			continue
+		if s.provider == "aliyun" {
+			// 解析阿里云DashScope响应格式
+			var aliyunResponse struct {
+				Output struct {
+					Text string `json:"text"`
+				} `json:"output"`
+			}
+			if err := json.Unmarshal(body, &aliyunResponse); err != nil {
+				lastErr = fmt.Errorf("解析阿里云响应失败: %v", err)
+				continue
+			}
+			// 转换为通用格式
+			response = ChatResponse{
+				Choices: []struct {
+					Index   int `json:"index"`
+					Message struct {
+						Role    string `json:"role"`
+						Content string `json:"content"`
+					} `json:"message"`
+					FinishReason string `json:"finish_reason"`
+				}{
+					{
+						Message: struct {
+							Role    string `json:"role"`
+							Content string `json:"content"`
+						}{
+							Role:    "assistant",
+							Content: aliyunResponse.Output.Text,
+						},
+					},
+				},
+			}
+		} else {
+			// 解析OpenAI响应格式
+			if err := json.Unmarshal(body, &response); err != nil {
+				lastErr = fmt.Errorf("解析响应失败: %v", err)
+				continue
+			}
 		}
 
 		endTime := time.Now()
@@ -350,4 +414,134 @@ func (s *AIService) chatCompletion(messages []ChatMessage, temperature float64, 
 	}
 
 	return nil, fmt.Errorf("在%d次尝试后失败: %v", maxRetries, lastErr)
+}
+
+// ChatStreamResponse 流式聊天响应
+type ChatStreamResponse struct {
+	Output struct {
+		Text         string `json:"text"`
+		FinishReason string `json:"finish_reason"`
+	} `json:"output"`
+	Usage struct {
+		TotalTokens int `json:"total_tokens"`
+	} `json:"usage"`
+}
+
+// ChatStream 真正的流式聊天
+func (s *AIService) ChatStream(messages []ChatMessage, responseChan chan<- string, errorChan chan<- error) {
+	defer close(responseChan)
+	defer close(errorChan)
+
+	// 检查API密钥是否配置
+	if s.apiKey == "" {
+		errorChan <- errors.New("API密钥未配置")
+		return
+	}
+
+	// 构建提示词
+	var prompt strings.Builder
+	for _, msg := range messages {
+		if msg.Role == "system" {
+			prompt.WriteString("系统: " + msg.Content + "\n")
+		} else if msg.Role == "user" {
+			prompt.WriteString("用户: " + msg.Content + "\n")
+		} else if msg.Role == "assistant" {
+			prompt.WriteString("助手: " + msg.Content + "\n")
+		}
+	}
+	prompt.WriteString("助手: ")
+
+	// 构造请求体
+	requestBody := map[string]interface{}{
+		"model": s.model,
+		"input": map[string]interface{}{
+			"messages": []map[string]string{
+				{
+					"role":    "user",
+					"content": prompt.String(),
+				},
+			},
+		},
+		"parameters": map[string]interface{}{
+			"incremental_output": true, // 开启增量输出
+			"temperature":        s.temperature,
+			"max_tokens":         s.maxTokens,
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		errorChan <- fmt.Errorf("序列化请求失败: %v", err)
+		return
+	}
+
+	// 创建HTTP POST请求
+	req, err := http.NewRequest("POST", s.baseURL+"/services/aigc/text-generation/generation", bytes.NewBuffer(jsonData))
+	if err != nil {
+		errorChan <- fmt.Errorf("创建请求失败: %v", err)
+		return
+	}
+
+	req.Header.Set("Authorization", "Bearer "+s.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-DashScope-SSE", "enable") // 开启流式响应
+
+	// 发送请求
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		errorChan <- fmt.Errorf("请求失败: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		errorChan <- fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+		return
+	}
+
+	// 处理流式响应
+	reader := resp.Body
+	buf := make([]byte, 1024)
+	for {
+		n, err := reader.Read(buf)
+		if n > 0 {
+			data := string(buf[:n])
+			lines := strings.Split(data, "\n")
+			for _, line := range lines {
+				line = strings.TrimSpace(line)
+				if strings.HasPrefix(line, "data:") {
+					jsonData := strings.TrimPrefix(line, "data:")
+					if jsonData == "[DONE]" {
+						responseChan <- "[DONE]" // 发送完成信号
+						return                   // 流式输出结束
+					}
+
+					// 解析JSON响应
+					var streamResp ChatStreamResponse
+					if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
+						if streamResp.Output.Text != "" {
+							responseChan <- streamResp.Output.Text
+						}
+						// 检查是否完成
+						if streamResp.Output.FinishReason == "stop" {
+							responseChan <- "[DONE]" // 发送完成信号
+							return
+						}
+					}
+				}
+			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				responseChan <- "[DONE]" // 发送完成信号
+				break
+			}
+			errorChan <- fmt.Errorf("读取响应失败: %v", err)
+			return
+		}
+	}
 }

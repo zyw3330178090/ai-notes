@@ -37,7 +37,7 @@ wechat:
 ai:
   provider: aliyun # 可选：openai, aliyun
   aliyun:
-    baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
+    baseUrl: https://dashscope.aliyuncs.com/api/v1
     apiKey: sk-3524630cfbd643b6b76eb35c46090998
     model: qwen-plus
     maxTokens: 2000
