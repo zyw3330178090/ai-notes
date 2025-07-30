@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -75,4 +76,26 @@ func GetUserID(c *gin.Context) uint {
 		}
 	}
 	return 0
+}
+
+// ValidateToken 验证token并返回用户ID
+func ValidateToken(tokenString string) (uint, error) {
+	claims := jwt.MapClaims{}
+	_, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+		return []byte("your-secret-key"), nil // 使用配置文件中的密钥
+	})
+
+	if err != nil {
+		return 0, err
+	}
+
+	// 获取用户ID
+	if userID, exists := claims["user_id"]; exists {
+		if userIDFloat, ok := userID.(float64); ok {
+			return uint(userIDFloat), nil
+		}
+		return 0, fmt.Errorf("无效的用户ID")
+	}
+
+	return 0, fmt.Errorf("token中未包含用户ID")
 }

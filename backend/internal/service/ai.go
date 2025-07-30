@@ -128,31 +128,81 @@ func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 	return response.Choices[0].Message.Content, nil
 }
 
-// ClassifyIntent 用大模型分类用户意图
+// ClassifyIntent 用专门的分类模型分类用户意图
 func (s *AIService) ClassifyIntent(userMessage string) (string, error) {
-	messages := []ChatMessage{
-		{
-			Role: "system",
-			Content: `你是一个分类助手，请判断用户输入属于以下哪一类，并只返回类别名称（软件相关、笔记检索、聊天），不要解释。
-					分类说明：
-					1. 软件产品相关：包括产品介绍、功能说明、使用方法、操作指引等。由于这是一个AI笔记软件产品，所以用户问的一些问题虽然带了笔记两个字，但有可能问的是软件的功能，例如“如何新建笔记？”、“怎么生成思维导图？”、“软件有什么功能？”、“如何采集公众号内容？”、“如何上传图片？”、“如何注册/登录？”、“如何分享笔记？”、“如何生成标签？”、“如何使用AI对话？”等。
-					2. 笔记检索：用户希望基于自己所有笔记内容获取信息或总结。例如“帮我总结一下我的所有笔记”、“查找关于XX的笔记”、“我的笔记里有哪些关于AI的内容？”。
-					3. 聊天：与AI进行闲聊、问答、情感交流等，与软件和笔记无关。
-					请根据用户输入，严格按照上述分类，只返回类别名称：软件相关、笔记检索、聊天。`,
+	// 直接使用用户问题作为提示词
+	prompt := userMessage
+
+	// 定义请求 URL 和 API Key
+	apiURL := "https://dashscope.aliyuncs.com/api/v1/apps/3c6706192bb442bcac48a360702340bf/completion"
+	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+
+	// 定义请求的 JSON 数据
+	requestBody := map[string]interface{}{
+		"input": map[string]string{
+			"prompt": prompt,
 		},
-		{
-			Role:    "user",
-			Content: userMessage,
+		"parameters": map[string]interface{}{
+			"incremental_output": false,
 		},
 	}
-	response, err := s.chatCompletion(messages, 0.0, 10)
+
+	// 将请求数据序列化为 JSON
+	jsonData, err := json.Marshal(requestBody)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("序列化请求失败: %v", err)
 	}
-	if len(response.Choices) == 0 {
-		return "", errors.New("分类失败")
+
+	// 创建 HTTP 请求
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
 	}
-	return response.Choices[0].Message.Content, nil
+
+	// 设置请求头
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	// 创建 HTTP 客户端
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+	}
+
+	// 发送请求
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+	}
+
+	// 读取响应
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("读取响应失败: %v", err)
+	}
+
+	// 解析JSON响应
+	var result struct {
+		Output struct {
+			Text string `json:"text"`
+		} `json:"output"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", fmt.Errorf("解析响应失败: %v", err)
+	}
+
+	if result.Output.Text != "" {
+		intent := strings.TrimSpace(result.Output.Text)
+		return intent, nil
+	}
+
+	return "", errors.New("分类失败：无法解析响应")
 }
 
 // ChatWithIntent 根据意图分类分流处理AI聊天
@@ -164,34 +214,8 @@ func (s *AIService) ChatWithIntent(userID uint, userMsg string, ragService *RAGS
 	fmt.Printf("用户意图分类结果: %s\n", intent)
 	switch intent {
 	case "软件相关":
-		sysPrompt := ChatMessage{
-			Role: "system",
-			Content: `你是一个专业的AI助手，专注于解答本软件的功能、使用方法、常见问题等。请用简洁、专业的语言回答用户关于软件的问题。
-						本软件是一款AI智能笔记本，具备以下功能：
-						1. 基本笔记管理：支持创建、编辑、删除、分类、检索笔记。
-						2. AI摘要生成：可自动为笔记内容生成简明摘要。
-						3. 思维导图：支持将笔记内容自动生成思维导图，帮助梳理知识结构。
-						4. 内容采集：可采集微信公众号、哔哩哔哩、抖音等平台的链接内容，自动生成笔记。
-						5. AI对话：可与AI助手进行自然语言交流，获取建议、知识问答等。
-						6. 标签管理：自动为笔记生成标签，便于分类和检索。
-						7. 用户管理：支持用户注册、登录、个人信息维护。
-						8. 文件上传：支持图片、音频等文件上传和管理。
-						9. 多端支持：前端为微信小程序，界面美观，操作便捷。
-						10. 数据安全：后端采用MySQL数据库，保障数据安全和稳定。
-						11. 权限管理：支持用户鉴权和数据隔离。
-						12. 其他扩展功能：如音频笔记、内容润色、笔记分享等。
-						前端有三大板块：笔记、AI助手、个人中心。
-						笔记板块中有笔记分类（在页面上方有笔记分类栏，最右边加号可以新建分类，长按某个分类可以编辑或删除该分类，删除该分类时，可以选择删除该分类下的所有笔记或者把所有笔记移到其他分类，单机某个分类即可显示该分类的笔记）、
-						笔记列表（每个笔记框有标题、内容前几行、右下角的最后修改时间、右上角垃圾箱图标删除笔记、点击笔记框即可进入笔记编辑页面）、
-						笔记搜索框（在页面的上方，自动根据笔记标题或内容检索笔记）、
-						笔记编辑（点击笔记页面的笔记列表的某个笔记即可进入编辑页面，编辑页面从上到下依次是笔记标题、笔记分类、笔记内容编辑界面、笔记标签、左下角取消按钮、右下角保存按钮，笔记编辑页面右下角还有+号，里面有生成摘要、思维导图、AI润色、拍照、图片、生成标签这些按钮）、
-						新建笔记（右下角的+号，点击即可新建笔记）等功能。
-						AI助手板块就是与AI对话，用户可以询问该产品的功能、使用方法等信息，可以检索笔记并生成内容，也可以和用户闲聊。
-						个人中心板块中有用户信息、设置等功能。
-						请根据用户问题，结合以上功能进行回答。要求：在需要的地方换行，保证格式清晰。`,
-		}
-		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
-		return s.Chat(messages)
+		messages := []ChatMessage{{Role: "user", Content: userMsg}}
+		return s.chatWithCustomModel(messages, "https://dashscope.aliyuncs.com/api/v1/apps/98399eb9fec74c31934820cd2b691a10/completion")
 	case "笔记检索":
 		// 使用RAG服务进行笔记检索和回答
 		if ragService != nil {
@@ -204,15 +228,70 @@ func (s *AIService) ChatWithIntent(userID uint, userMsg string, ragService *RAGS
 			return "抱歉，笔记检索功能暂时不可用。", nil
 		}
 	case "聊天":
-		sysPrompt := ChatMessage{
-			Role:    "system",
-			Content: "你是一个专业的AI助手，可以和用户进行自然聊天，回答各种问题。请用简洁、友好的语言回复。用户问你是谁，你不要回答自己是通义千问，而是用户的AI小助手。",
-		}
-		messages := []ChatMessage{sysPrompt, {Role: "user", Content: userMsg}}
-		return s.Chat(messages)
+		messages := []ChatMessage{{Role: "user", Content: userMsg}}
+		return s.chatWithCustomModel(messages, "https://dashscope.aliyuncs.com/api/v1/apps/f07e9565990543b1bdcd90e76f8ba7a6/completion")
 	default:
 		return "很抱歉，未能识别您的问题类型。", nil
 	}
+}
+
+// 通用：专用大模型API调用
+func (s *AIService) chatWithCustomModel(messages []ChatMessage, apiURL string) (string, error) {
+	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+
+	requestBody := map[string]interface{}{
+		"input": map[string]interface{}{
+			"messages": messages,
+		},
+		"parameters": map[string]interface{}{
+			"temperature": 0.7,
+			"max_tokens":  1000,
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", fmt.Errorf("序列化请求失败: %v", err)
+	}
+
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("读取响应失败: %v", err)
+	}
+
+	var result struct {
+		Output struct {
+			Text string `json:"text"`
+		} `json:"output"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", fmt.Errorf("解析响应失败: %v", err)
+	}
+
+	if result.Output.Text != "" {
+		return strings.TrimSpace(result.Output.Text), nil
+	}
+	return "", fmt.Errorf("未获取到有效回答")
 }
 
 // Polish 润色文本
@@ -490,6 +569,127 @@ func (s *AIService) ChatStream(messages []ChatMessage, responseChan chan<- strin
 	client := &http.Client{
 		Timeout: 60 * time.Second,
 	}
+	resp, err := client.Do(req)
+	if err != nil {
+		errorChan <- fmt.Errorf("请求失败: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		errorChan <- fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+		return
+	}
+
+	// 处理流式响应
+	reader := resp.Body
+	buf := make([]byte, 1024)
+	for {
+		n, err := reader.Read(buf)
+		if n > 0 {
+			data := string(buf[:n])
+			lines := strings.Split(data, "\n")
+			for _, line := range lines {
+				line = strings.TrimSpace(line)
+				if strings.HasPrefix(line, "data:") {
+					jsonData := strings.TrimPrefix(line, "data:")
+					if jsonData == "[DONE]" {
+						responseChan <- "[DONE]" // 发送完成信号
+						return                   // 流式输出结束
+					}
+
+					// 解析JSON响应
+					var streamResp ChatStreamResponse
+					if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
+						if streamResp.Output.Text != "" {
+							responseChan <- streamResp.Output.Text
+						}
+						// 检查是否完成
+						if streamResp.Output.FinishReason == "stop" {
+							responseChan <- "[DONE]" // 发送完成信号
+							return
+						}
+					}
+				}
+			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				responseChan <- "[DONE]" // 发送完成信号
+				break
+			}
+			errorChan <- fmt.Errorf("读取响应失败: %v", err)
+			return
+		}
+	}
+}
+
+// ChatStreamWithIntent 根据意图分类进行流式聊天
+func (s *AIService) ChatStreamWithIntent(userID uint, userMsg string, ragService *RAGService, responseChan chan<- string, errorChan chan<- error) {
+
+	// 先进行意图分类
+	intent, err := s.ClassifyIntent(userMsg)
+	if err != nil {
+		errorChan <- errors.New("意图分类失败: " + err.Error())
+		return
+	}
+	fmt.Printf("用户意图分类结果: %s\n", intent)
+
+	switch intent {
+	case "软件相关":
+		messages := []ChatMessage{{Role: "user", Content: userMsg}}
+		s.chatStreamWithCustomModel(messages, "https://dashscope.aliyuncs.com/api/v1/apps/98399eb9fec74c31934820cd2b691a10/completion", responseChan, errorChan)
+	case "聊天":
+		messages := []ChatMessage{{Role: "user", Content: userMsg}}
+		s.chatStreamWithCustomModel(messages, "https://dashscope.aliyuncs.com/api/v1/apps/f07e9565990543b1bdcd90e76f8ba7a6/completion", responseChan, errorChan)
+	case "笔记检索":
+		// 使用RAG服务的流式查询
+		if ragService != nil {
+			ragService.RAGQueryStream(userID, userMsg, responseChan, errorChan)
+		} else {
+			errorChan <- errors.New("笔记检索功能暂时不可用")
+		}
+	default:
+		errorChan <- errors.New("很抱歉，未能识别您的问题类型")
+	}
+}
+
+// chatStreamWithCustomModel 专用大模型的流式调用
+func (s *AIService) chatStreamWithCustomModel(messages []ChatMessage, apiURL string, responseChan chan<- string, errorChan chan<- error) {
+	defer close(responseChan)
+	defer close(errorChan)
+
+	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+
+	requestBody := map[string]interface{}{
+		"input": map[string]interface{}{
+			"messages": messages,
+		},
+		"parameters": map[string]interface{}{
+			"incremental_output": true,
+			"temperature":        0.7,
+			"max_tokens":         1000,
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		errorChan <- fmt.Errorf("序列化请求失败: %v", err)
+		return
+	}
+
+	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		errorChan <- fmt.Errorf("创建请求失败: %v", err)
+		return
+	}
+
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-DashScope-SSE", "enable") // 开启流式响应
+
+	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		errorChan <- fmt.Errorf("请求失败: %v", err)

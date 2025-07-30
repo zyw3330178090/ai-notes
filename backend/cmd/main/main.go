@@ -119,6 +119,9 @@ func main() {
 		}
 	}
 
+	// WebSocket路由（不需要JWT认证，因为WebSocket连接时无法携带Authorization头）
+	r.GET("/api/v1/ai/chat/stream/ws", aiHandler.ChatStreamWebSocket)
+
 	// 启动服务器
 	port := config.Config.Server.Port
 	if port == 0 {

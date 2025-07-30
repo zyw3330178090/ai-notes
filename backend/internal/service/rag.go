@@ -537,6 +537,49 @@ func (s *RAGService) generateAnswer(question, context string) (string, error) {
 	return s.aiService.Chat(messages)
 }
 
+// RAGQueryStream 流式RAG查询
+func (s *RAGService) RAGQueryStream(userID uint, question string, responseChan chan<- string, errorChan chan<- error) {
+	// 1. 搜索相关笔记
+	searchResults, err := s.SearchNotes(userID, question, 10)
+	if err != nil {
+		errorChan <- fmt.Errorf("搜索笔记失败: %v", err)
+		return
+	}
+
+	if len(searchResults) == 0 {
+		responseChan <- "抱歉，我没有找到与您问题相关的笔记内容。"
+		responseChan <- "[DONE]"
+		return
+	}
+
+	// 2. 构建上下文
+	context := s.buildContext(searchResults)
+
+	// 3. 使用流式方式生成回答
+	messages := []ChatMessage{
+		{
+			Role: "system",
+			Content: `你是一个专业的AI助手，基于用户提供的笔记内容来回答问题。
+请遵循以下原则：
+1. 只基于提供的笔记内容回答问题，不要添加笔记中没有的信息
+2. 如果笔记内容不足以回答问题，请明确说明
+3. 回答要准确、简洁、有条理
+4. 如果涉及多个笔记，请综合整理信息
+5. 保持客观中立的语气
+6. 直接回答问题，不要添加任何与回答不相关的说明文字
+7. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
+8. 返回格式使用普通文字，不要使用md格式`,
+		},
+		{
+			Role:    "user",
+			Content: fmt.Sprintf("问题：%s\n\n%s", question, context),
+		},
+	}
+
+	// 调用流式聊天 - 注意：ChatStream会负责关闭channels
+	s.aiService.ChatStream(messages, responseChan, errorChan)
+}
+
 // BatchUpdateVectors 批量更新向量（用于初始化或重新生成向量）
 func (s *RAGService) BatchUpdateVectors(userID uint, batchSize int) error {
 	if batchSize <= 0 {

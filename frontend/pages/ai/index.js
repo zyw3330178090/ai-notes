@@ -126,111 +126,79 @@ Page({
       streamingMessage: '' 
     })
 
-    // 模拟流式效果，因为微信小程序不支持真正的流式接收
-    // 先获取完整响应，然后模拟流式显示
-    const requestTask = wx.request({
-      url: `${app.globalData.baseUrl}/ai/chat/stream`,
-      method: 'POST',
-      header: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${app.globalData.token}`,
-        'Accept': 'text/event-stream'
-      },
-      data: {
-        messages: this.data.messages
-      },
-      success: (res) => {
-        if (res.statusCode === 401) {
-          // token失效，清除存储并跳转到登录页
-          wx.removeStorageSync('token')
-          app.globalData.token = null
-          app.globalData.userInfo = null
-          wx.redirectTo({
-            url: '/pages/login/index'
-          })
-          this.handleStreamError('未授权')
-          return
-        }
+    // 添加一个空的助手消息用于流式更新
+    const assistantMessage = {
+      role: 'assistant',
+      content: ''
+    }
+    this.addMessage(assistantMessage)
+    
+    // 流式输出开始时滚动到最新消息
+    this.setData({
+      scrollToMessage: `msg-${this.data.messages.length - 1}`
+    })
+
+    // 使用WebSocket实现真正的流式输出
+    // 由于微信小程序对SSE支持有限，我们使用WebSocket
+    const wsUrl = app.globalData.baseUrl.replace('http', 'ws') + '/ai/chat/stream/ws?token=' + app.globalData.token
+    
+    // 创建WebSocket连接
+    this.ws = wx.connectSocket({
+      url: wsUrl
+    })
+
+    // 监听WebSocket连接打开
+    this.ws.onOpen(() => {
+      console.log('WebSocket连接已建立')
+      // 发送消息
+      this.ws.send({
+        data: JSON.stringify({
+          messages: this.data.messages.slice(0, -1) // 排除刚添加的空助手消息
+        })
+      })
+    })
+
+    // 监听WebSocket消息
+    this.ws.onMessage((res) => {
+      try {
+        const data = res.data
+        console.log('收到WebSocket消息:', data)
         
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          // 添加一个空的助手消息用于流式更新
-          const assistantMessage = {
-            role: 'assistant',
-            content: ''
-          }
-          this.addMessage(assistantMessage)
-          
-          // 处理流式响应
-          const responseText = res.data
-          console.log('收到流式响应:', responseText)
-          
-          // 按行分割响应
-          const lines = responseText.split('\n')
-          let fullContent = ''
-          
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              const data = line.substring(6) // 移除 'data: ' 前缀
-              if (data.startsWith('[ERROR]')) {
-                this.handleStreamError(data.substring(7))
-                return
-              } else if (data.startsWith('[TIMEOUT]')) {
-                this.handleStreamError(data.substring(9))
-                return
-              } else if (data === '[DONE]') {
-                // 流式输出完成信号
-                break
-              } else if (data.trim()) {
-                // 累积内容
-                fullContent += data
-              }
-            }
-          }
-          
-          // 模拟流式显示效果
-          if (fullContent) {
-            this.simulateStreamingDisplay(fullContent)
-          } else {
-            this.handleStreamComplete()
-          }
-        } else {
-          this.handleStreamError('请求失败')
+        if (data.startsWith('[ERROR]')) {
+          this.handleStreamError(data.substring(7))
+          return
+        } else if (data.startsWith('[TIMEOUT]')) {
+          this.handleStreamError(data.substring(9))
+          return
+        } else if (data === '[DONE]') {
+          // 流式输出完成信号
+          this.handleStreamComplete()
+          this.ws.close()
+          return
+        } else if (data.trim()) {
+          // 直接处理文本内容
+          this.handleStreamMessage(data)
         }
-      },
-      fail: (err) => {
-        this.handleStreamError(err.errMsg || '网络错误')
+      } catch (error) {
+        console.error('处理WebSocket消息失败:', error)
       }
     })
 
-    // 保存请求任务，以便可以取消
-    this.currentRequestTask = requestTask
+    // 监听WebSocket错误
+    this.ws.onError((err) => {
+      console.error('WebSocket错误:', err)
+      this.handleStreamError('WebSocket连接错误')
+    })
+
+    // 监听WebSocket关闭
+    this.ws.onClose(() => {
+      console.log('WebSocket连接已关闭')
+    })
+
+    // WebSocket连接已创建，无需保存请求任务
   },
 
-  // 模拟流式显示效果
-  simulateStreamingDisplay(fullContent) {
-    // 处理连续的换行符，将\n\n\n转换为实际的换行
-    const processedContent = fullContent.replace(/\\n/g, '\n')
-    const chunkSize = 3 // 每次显示3个字符
-    let currentIndex = 0
-    
-    const displayNextChunk = () => {
-      if (currentIndex >= processedContent.length) {
-        this.handleStreamComplete()
-        return
-      }
-      
-      const endIndex = Math.min(currentIndex + chunkSize, processedContent.length)
-      const chunk = processedContent.substring(currentIndex, endIndex)
-      
-      this.handleStreamMessage(chunk)
-      currentIndex = endIndex
-      
-      // 继续显示下一块
-      setTimeout(displayNextChunk, 50) // 50ms延迟
-    }
-    
-    displayNextChunk()
-  },
+
 
   // 处理流式消息
   handleStreamMessage(chunk) {
@@ -239,12 +207,12 @@ Page({
       streamingMessage: this.data.streamingMessage + chunk
     })
     
-    // 更新最后一条助手消息
+    // 更新最后一条助手消息，但不强制滚动
     const messages = [...this.data.messages]
     messages[messages.length - 1].content = this.data.streamingMessage
     this.setData({
-      messages,
-      scrollToMessage: `msg-${messages.length - 1}`
+      messages
+      // 移除 scrollToMessage，让用户可以在流式输出时自由滑动
     })
   },
 
@@ -257,25 +225,27 @@ Page({
     this.setData({
       messages,
       streamingMessage: '',
-      isStreaming: false
+      isStreaming: false,
+      scrollToMessage: `msg-${messages.length - 1}`
     })
   },
 
   // 处理流式完成
   handleStreamComplete() {
-    // 流式输出完成
+    // 流式输出完成时滚动到最新消息
     this.setData({
       loading: false,
       isStreaming: false,
-      streamingMessage: ''
+      streamingMessage: '',
+      scrollToMessage: `msg-${this.data.messages.length - 1}`
     })
   },
 
   // 取消当前请求
   cancelRequest() {
-    if (this.currentRequestTask) {
-      this.currentRequestTask.abort()
-      this.currentRequestTask = null
+    if (this.ws) {
+      this.ws.close()
+      this.ws = null
     }
     this.setData({
       loading: false,
