@@ -4,13 +4,45 @@
   flex-direction: column;
   height: 100vh;
   background-color: #f5f5f5;
+  position: relative;
+}
+
+/* 背景选择器 */
+.background-selector {
+  position: fixed; /* 改为固定定位，不占用文档流空间 */
+  top: 40rpx;
+  right: 40rpx;
+  z-index: 1000; /* 提高z-index确保在最上层 */
+}
+
+.picker-content {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 16rpx 24rpx;
+  border-radius: 30rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx);
+}
+
+.picker-text {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+}
+
+.picker-arrow {
+  font-size: 24rpx;
+  color: #666;
 }
 
 /* 聊天容器 */
 .chat-container {
   flex: 1;
-  padding: 20rpx;
+  padding: 0rpx; /* 增加左边距，向左移动聊天区域 */
   overflow-y: auto;
+  padding-bottom: 20rpx; /* 添加底部padding，允许继续上拉20rpx */
 }
 
 .messages {
@@ -23,25 +55,36 @@
 .message {
   display: flex;
   gap: 20rpx;
-  max-width: 80%;
+  max-width: 85%; /* 增加最大宽度 */
 }
 
 .message.user {
   flex-direction: row-reverse;
   align-self: flex-end;
+  margin-left: 60rpx; /* 用户消息向左移动 */
 }
 
 .message.assistant {
   align-self: flex-start;
+  margin-right: 20rpx; /* 助手消息向右移动一点 */
 }
 
 .message.system {
   align-self: center;
   max-width: 90%;
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.9); /* 半透明白色背景 */
   border-radius: 20rpx;
   padding: 20rpx;
   margin: 20rpx 0;
+  backdrop-filter: blur(10rpx); /* 添加模糊效果 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 暗黑风背景下的系统消息样式 */
+.container[style*="linear-gradient"] .message.system {
+  background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
+  color: #ffffff; /* 白色文字 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
 }
 
 .avatar {
@@ -50,6 +93,14 @@
   flex-shrink: 0;
 }
 
+.avatar-image {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 移除旧的avatar-icon样式，因为现在使用图片 */
 .avatar-icon {
   width: 100%;
   height: 100%;
@@ -79,9 +130,17 @@
 }
 
 .assistant .message-content {
-  background: white;
+  background: rgba(255, 255, 255, 0.95); /* 半透明白色背景，适应不同背景 */
   color: #333;
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx); /* 添加模糊效果 */
+}
+
+/* 暗黑风背景下的特殊样式 */
+.container[style*="linear-gradient"] .assistant .message-content {
+  background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
+  color: #ffffff; /* 白色文字 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
 }
 
 /* 流式输出光标 */
@@ -98,9 +157,8 @@
 
 /* 输入区域 */
 .input-container {
-  padding: 20rpx 24rpx;
-  background: white;
-  border-top: 2rpx solid #eee;
+  padding: 5rpx 0 10rpx 0; /* 添加底部padding，留出10rpx空间显示背景 */
+  border-bottom: none; /* 移除边框 */
 }
 
 .input-wrapper {

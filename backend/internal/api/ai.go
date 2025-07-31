@@ -204,6 +204,50 @@ func (h *AIHandler) Polish(c *gin.Context) {
 	})
 }
 
+// OCR 图片文字识别
+func (h *AIHandler) OCR(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "未授权"})
+		return
+	}
+
+	var req struct {
+		ImageBase64 string `json:"image_base64" binding:"required"`
+		ImageFormat string `json:"image_format" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求参数错误"})
+		return
+	}
+
+	// 验证图片格式
+	validFormats := map[string]bool{
+		"jpeg": true,
+		"jpg":  true,
+		"png":  true,
+		"webp": true,
+	}
+	if !validFormats[req.ImageFormat] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "不支持的图片格式"})
+		return
+	}
+
+	text, err := h.aiService.OCR(req.ImageBase64, req.ImageFormat)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "文字识别失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "文字识别成功",
+		"data": gin.H{
+			"text": text,
+		},
+	})
+}
+
 // jsonEscape 转义JSON字符串
 func jsonEscape(s string) string {
 	escaped, _ := json.Marshal(s)

@@ -116,11 +116,9 @@ func (s *MindMapService) GenerateMindMap(req *MindMapRequest) (*MindMapResponse,
 	var mindMap MindMapNode
 	decoder := json.NewDecoder(strings.NewReader(jsonStr))
 	decoder.DisallowUnknownFields()
+
 	if err := decoder.Decode(&mindMap); err != nil {
-		// 尝试使用更宽松的解析
-		if err2 := json.Unmarshal([]byte(jsonStr), &mindMap); err2 != nil {
-			return nil, fmt.Errorf("解析思维导图结构失败: %v\n第一次错误: %v\n第二次错误: %v\n响应内容: %s", err, err2, response)
-		}
+		return nil, fmt.Errorf("解析AI返回的JSON失败: %v, JSON: %s", err, jsonStr)
 	}
 
 	// 生成Mermaid代码

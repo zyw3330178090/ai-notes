@@ -28,10 +28,10 @@
     >
       <view class="mindmap-content">
         <!-- 根节点 -->
-        <view class="node-container root-node">
+        <view class="node-container root-node" wx:if="{{mindmapData}}">
           <view class="node-wrapper">
             <view class="node root" id="node-root" bindtap="onNodeTap" data-node="{{mindmapData}}">
-              <text>{{mindmapData.text}}</text>
+              <text>{{mindmapData.text || '加载中...'}}</text>
             </view>
             <view class="connection-line">
               <view class="add-btn" catchtap="onAddChild" data-node="{{mindmapData}}">+</view>
@@ -39,7 +39,7 @@
           </view>
           
           <!-- 子节点容器 -->
-          <view class="children-container">
+          <view class="children-container" wx:if="{{mindmapData.children && mindmapData.children.length > 0}}">
             <view class="vertical-line-container">
               <block wx:for="{{mindmapData.children}}" wx:key="id">
                 <view class="branch-container">

@@ -228,6 +228,7 @@ Page({
           })
           // 设置需要刷新笔记列表的标记
           app.globalData.needRefreshNotes = true
+          console.log('设置needRefreshNotes为true')
           // 延迟返回，让用户看到保存成功的提示
           setTimeout(() => {
             this.skipSaveCheck = true // 设置跳过标记，避免重复提示
@@ -334,7 +335,7 @@ Page({
     })
   },
 
-  // 拍摄照片
+  // 拍摄照片进行OCR识别
   onTakePhoto() {
     this.setData({ showFeaturePanel: false })
     wx.chooseMedia({
@@ -342,96 +343,112 @@ Page({
       mediaType: ['image'],
       sourceType: ['camera'],
       success: (res) => {
-        // 处理拍摄的照片
-        const tempFilePath = res.tempFiles[0].tempFilePath
-        // TODO: 上传图片到服务器并插入笔记
-        console.log('拍摄的照片:', tempFilePath)
+        // 处理拍摄的照片进行OCR识别
+        this.processImageOCR(res.tempFiles[0])
       }
     })
   },
 
-  // 选择图片
+  // 选择图片进行OCR识别
   onChooseImage() {
     this.setData({ showFeaturePanel: false })
     wx.chooseMedia({
-      count: 9,
+      count: 1, // 只选择一张图片进行OCR
       mediaType: ['image'],
-      sourceType: ['album'],
+      sourceType: ['album', 'camera'],
       success: (res) => {
-        // 处理选择的图片
-        this.uploadImages(res.tempFiles)
+        // 处理选择的图片进行OCR识别
+        this.processImageOCR(res.tempFiles[0])
       }
     })
   },
 
-  // 上传图片
-  uploadImages(tempFiles) {
+  // 处理图片OCR识别
+  processImageOCR(tempFile) {
     const { note } = this.data
-    const uploadTasks = tempFiles.map(file => {
-      return new Promise((resolve, reject) => {
-        wx.uploadFile({
-          url: `${app.globalData.baseUrl}/upload/image`,
-          filePath: file.tempFilePath,
-          name: 'file',
-          header: {
-            'Authorization': `Bearer ${app.globalData.token}`
-          },
-          success: (res) => {
-            try {
-              const data = JSON.parse(res.data)
-              if (res.statusCode === 200) {
-                resolve(data.data.url)
-              } else {
-                reject(new Error(data.error || '上传失败'))
-              }
-            } catch (e) {
-              reject(new Error('解析响应失败'))
-            }
-          },
-          fail: () => {
-            reject(new Error('网络错误'))
-          }
-        })
-      })
-    })
-
-    // 显示上传进度
+    
+    // 显示OCR处理进度
     wx.showLoading({
-      title: '正在上传...',
+      title: '正在识别文字...',
       mask: true
     })
 
-    // 等待所有图片上传完成
-    Promise.all(uploadTasks)
-      .then(urls => {
-        // 在当前光标位置插入图片
-        const imageElements = urls.map(url => {
-          const fullUrl = app.globalData.baseUrl.replace('/api/v1', '') + url
-          return `<img src="${fullUrl}" style="max-width: 100%; height: auto; display: block; margin: 10px 0;"/>`
-        }).join('\n')
-        
-        const content = note.content || ''
-        const newContent = content + '\n' + imageElements
-        
-        this.setData({
-          'note.content': newContent,
-          isEditing: false // 插入图片后退出编辑模式
-        })
+    // 将图片转换为base64
+    wx.getFileSystemManager().readFile({
+      filePath: tempFile.tempFilePath,
+      encoding: 'base64',
+      success: (res) => {
+        // 获取图片格式
+        const fileExtension = tempFile.tempFilePath.split('.').pop().toLowerCase()
+        let imageFormat = 'jpeg' // 默认格式
+        if (fileExtension === 'png') {
+          imageFormat = 'png'
+        } else if (fileExtension === 'webp') {
+          imageFormat = 'webp'
+        }
 
-        wx.showToast({
-          title: '上传成功',
-          icon: 'success'
+        // 调用OCR接口
+        wx.request({
+          url: `${app.globalData.baseUrl}/ai/ocr`,
+          method: 'POST',
+          header: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${app.globalData.token}`
+          },
+          data: {
+            image_base64: res.data,
+            image_format: imageFormat
+          },
+          success: (ocrRes) => {
+            if (ocrRes.statusCode === 200) {
+              const recognizedText = ocrRes.data.data.text
+              
+              if (recognizedText && recognizedText.trim()) {
+                // 将识别的文字追加到笔记内容中
+                const content = note.content || ''
+                const newContent = content + '\n\n' + recognizedText
+                
+                this.setData({
+                  'note.content': newContent,
+                  isContentChanged: true // 标记内容已修改
+                })
+
+                wx.showToast({
+                  title: '文字识别成功',
+                  icon: 'success'
+                })
+              } else {
+                wx.showToast({
+                  title: '未识别到文字',
+                  icon: 'none'
+                })
+              }
+            } else {
+              wx.showToast({
+                title: ocrRes.data.error || '文字识别失败',
+                icon: 'none'
+              })
+            }
+          },
+          fail: () => {
+            wx.showToast({
+              title: '网络错误',
+              icon: 'none'
+            })
+          },
+          complete: () => {
+            wx.hideLoading()
+          }
         })
-      })
-      .catch(error => {
+      },
+      fail: () => {
+        wx.hideLoading()
         wx.showToast({
-          title: error.message,
+          title: '读取图片失败',
           icon: 'none'
         })
-      })
-      .finally(() => {
-        wx.hideLoading()
-      })
+      }
+    })
   },
 
   // 开始录音
@@ -462,12 +479,8 @@ Page({
       mediaType: ['image'],
       sourceType: ['album', 'camera'],
       success: (res) => {
-        // TODO: 实现OCR功能
-        console.log('待识别的图片:', res.tempFiles[0].tempFilePath)
-        wx.showToast({
-          title: '功能开发中',
-          icon: 'none'
-        })
+        // 使用OCR功能识别图片中的文字
+        this.processImageOCR(res.tempFiles[0])
       }
     })
   },
@@ -517,7 +530,8 @@ Page({
                     if (confirmRes.confirm) {
                       // 更新编辑器内容
                       this.setData({
-                        'note.content': res.data.data.content
+                        'note.content': res.data.data.content,
+                        isContentChanged: true // 标记内容已修改
                       })
                     }
                   }

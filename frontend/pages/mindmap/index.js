@@ -21,12 +21,23 @@ Page({
   },
 
   onLoad(options) {
+    console.log('思维导图页面加载，参数:', options)
     if (options.title && options.content) {
       this.setData({
         noteTitle: decodeURIComponent(options.title),
         noteContent: decodeURIComponent(options.content)
       })
+      console.log('设置笔记数据:', {
+        title: decodeURIComponent(options.title),
+        content: decodeURIComponent(options.content)
+      })
       this.generateMindMap()
+    } else {
+      console.error('缺少必要的参数')
+      wx.showToast({
+        title: '参数错误',
+        icon: 'none'
+      })
     }
   },
 
@@ -51,14 +62,17 @@ Page({
         content: noteContent
       },
       success: (res) => {
-        if (res.statusCode === 200) {
+        console.log('思维导图响应:', res.data)
+        if (res.statusCode === 200 && res.data.data && res.data.data.structure) {
           // 保存原始数据的深拷贝
           const originalData = JSON.parse(JSON.stringify(res.data.data.structure))
           this.setData({ 
             mindmapData: res.data.data.structure,
             originalMindmapData: originalData
           })
+          console.log('设置思维导图数据:', res.data.data.structure)
         } else {
+          console.error('思维导图数据格式错误:', res.data)
           wx.showToast({
             title: res.data.error || '生成思维导图失败',
             icon: 'none'

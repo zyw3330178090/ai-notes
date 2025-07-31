@@ -1,5 +1,20 @@
 <!--pages/ai/index.wxml-->
-<view class="container">
+<view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
+  <!-- 背景选择器 -->
+  <view class="background-selector">
+    <picker 
+      mode="selector" 
+      range="{{['纯白风', '科幻风', '可爱风', '暗黑风']}}" 
+      value="{{selectedBackground === 'white' ? 0 : selectedBackground === 'tech' ? 1 : selectedBackground === 'cute' ? 2 : 3}}"
+      bindchange="onBackgroundChange"
+    >
+      <view class="picker-content">
+        <text class="picker-text">{{selectedBackground === 'white' ? '纯白风' : selectedBackground === 'tech' ? '科幻风' : selectedBackground === 'cute' ? '可爱风' : '暗黑风'}}</text>
+        <text class="picker-arrow">▼</text>
+      </view>
+    </picker>
+  </view>
+
   <!-- 聊天记录 -->
   <scroll-view 
     class="chat-container" 
@@ -10,10 +25,10 @@
     <view class="messages">
       <!-- 欢迎消息 -->
       <view class="message system">
-        <view class="message-content">  你好！我是你的AI助手。我可以：
-  1. 解答该软件产品的功能和使用方法
-  2. 帮你检索笔记信息
-  3. 和你聊天，成为你的知心朋友</view>
+        <view class="message-content">你好！我是你的AI助手。我可以：
+1. 解答该软件产品的功能和使用方法
+2. 帮你检索笔记信息
+3. 和你聊天，成为你的知心朋友</view>
       </view>
 
       <!-- 消息列表 -->
@@ -24,7 +39,18 @@
         id="msg-{{index}}"
       >
         <view class="avatar">
-          <view class="avatar-icon">{{item.role === 'user' ? '👤' : '🤖'}}</view>
+          <image 
+            wx:if="{{item.role === 'user'}}" 
+            class="avatar-image" 
+            src="{{userAvatar}}" 
+            mode="aspectFill"
+          />
+          <image 
+            wx:else 
+            class="avatar-image" 
+            src="{{botAvatar}}" 
+            mode="aspectFill"
+          />
         </view>
         <view class="message-content">
           <text>{{item.content}}</text>
@@ -36,7 +62,7 @@
       <!-- 加载状态 -->
       <view class="message assistant" wx:if="{{loading && !isStreaming}}">
         <view class="avatar">
-          <view class="avatar-icon">🤖</view>
+          <image class="avatar-image" src="{{botAvatar}}" mode="aspectFill" />
         </view>
         <view class="message-content">
           <view class="typing-indicator">

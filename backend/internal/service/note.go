@@ -171,6 +171,23 @@ func (s *NoteService) SearchNotes(userID uint, keyword string, categoryID *uint,
 		return nil, 0, err
 	}
 
+	// 如果全文搜索没有结果，回退到模糊搜索
+	if total == 0 && keyword != "" {
+		// 重新构建查询，使用LIKE模糊搜索
+		query = s.db.Model(&model.Note{}).Where("user_id = ? AND (title LIKE ? OR content LIKE ?)",
+			userID, "%"+keyword+"%", "%"+keyword+"%")
+
+		// 添加分类筛选
+		if categoryID != nil {
+			query = query.Where("category_id = ?", *categoryID)
+		}
+
+		// 重新获取总数
+		if err := query.Count(&total).Error; err != nil {
+			return nil, 0, err
+		}
+	}
+
 	// 获取分页数据
 	offset := (page - 1) * pageSize
 	if err := query.Offset(offset).Limit(pageSize).Order("updated_at DESC").Find(&notes).Error; err != nil {

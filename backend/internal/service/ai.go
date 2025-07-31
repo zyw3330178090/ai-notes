@@ -668,8 +668,6 @@ func (s *AIService) chatStreamWithCustomModel(messages []ChatMessage, apiURL str
 		},
 		"parameters": map[string]interface{}{
 			"incremental_output": true,
-			"temperature":        0.7,
-			"max_tokens":         1000,
 		},
 	}
 
@@ -744,4 +742,96 @@ func (s *AIService) chatStreamWithCustomModel(messages []ChatMessage, apiURL str
 			return
 		}
 	}
+}
+
+// OCR 图片文字识别
+func (s *AIService) OCR(imageBase64, imageFormat string) (string, error) {
+	// 构建图片URL格式：data:image/{format};base64,{base64_image}
+	imageURL := fmt.Sprintf("data:image/%s;base64,%s", imageFormat, imageBase64)
+
+	// 构造请求体
+	requestBody := map[string]interface{}{
+		"model": "qwen-vl-ocr-latest",
+		"input": map[string]interface{}{
+			"messages": []map[string]interface{}{
+				{
+					"role": "user",
+					"content": []map[string]interface{}{
+						{
+							"image":         imageURL,
+							"min_pixels":    3136,
+							"max_pixels":    6422528,
+							"enable_rotate": true,
+						},
+						{
+							"text": "请提取图片中的所有文字",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", fmt.Errorf("序列化请求失败: %v", err)
+	}
+
+	// 创建HTTP请求
+	req, err := http.NewRequest("POST", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
+	}
+
+	// 设置请求头
+	req.Header.Set("Authorization", "Bearer sk-28620a94060e447f978ab436bbad899b")
+	req.Header.Set("Content-Type", "application/json")
+
+	// 创建HTTP客户端
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+	}
+
+	// 发送请求
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("API请求失败，状态码: %d，响应: %s", resp.StatusCode, string(body))
+	}
+
+	// 读取响应
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("读取响应失败: %v", err)
+	}
+
+	// 解析JSON响应
+	var result struct {
+		Output struct {
+			Choices []struct {
+				Message struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		} `json:"output"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", fmt.Errorf("解析响应失败: %v", err)
+	}
+
+	// 提取识别的文字
+	if len(result.Output.Choices) > 0 && len(result.Output.Choices[0].Message.Content) > 0 {
+		text := result.Output.Choices[0].Message.Content[0].Text
+		return strings.TrimSpace(text), nil
+	}
+
+	return "", errors.New("未能识别到文字")
 }

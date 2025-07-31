@@ -10,10 +10,17 @@ Page({
     currentNoteId: null,
     currentNote: null,
     streamingMessage: '', // 当前正在流式输出的消息
-    isStreaming: false    // 是否正在流式输出
+    isStreaming: false,    // 是否正在流式输出
+    // 新增背景相关数据
+    selectedBackground: 'white',
+    userAvatar: '', // 用户头像
+    botAvatar: '../../assets/images/robot-logo.png' // 机器人头像
   },
 
   onLoad(options) {
+    // 获取用户头像
+    this.loadUserAvatar()
+    
     // 如果从笔记页面跳转过来
     if (options.noteId) {
       this.setData({
@@ -21,6 +28,148 @@ Page({
       })
       this.loadNote(options.noteId)
     }
+  },
+
+  // 页面显示时重新获取用户头像
+  onShow() {
+    // 强制刷新用户信息，确保头像是最新的
+    this.refreshUserInfo()
+  },
+
+  // 加载用户头像
+  loadUserAvatar() {
+    console.log('loadUserAvatar 被调用')
+    console.log('全局用户信息:', app.globalData.userInfo)
+    
+    // 先尝试从全局数据获取
+    if (app.globalData.userInfo && app.globalData.userInfo.avatar) {
+      let avatarUrl = app.globalData.userInfo.avatar
+      // 处理头像URL，确保是完整的URL
+      if (!avatarUrl.startsWith('http')) {
+        avatarUrl = `${app.globalData.baseUrl.replace('/api/v1', '')}${avatarUrl}`
+      }
+      console.log('从全局数据设置头像:', avatarUrl)
+      this.setData({
+        userAvatar: avatarUrl
+      })
+    } else {
+      console.log('全局数据没有头像，重新获取用户信息')
+      // 如果全局数据没有，尝试重新获取用户信息
+      this.refreshUserInfo()
+    }
+  },
+
+  // 刷新用户信息
+  refreshUserInfo() {
+    console.log('=== 开始刷新用户信息 ===')
+    console.log('当前token:', app.globalData.token)
+    console.log('当前baseUrl:', app.globalData.baseUrl)
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/user/profile`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        console.log('=== API响应详情 ===')
+        console.log('响应状态码:', res.statusCode)
+        console.log('完整响应数据:', res.data)
+        console.log('响应数据类型:', typeof res.data)
+        
+        // 尝试不同的响应格式
+        let userData = null
+        let success = false
+        
+        // 格式1: {code: 200, data: {...}}
+        if (res.statusCode === 200 && res.data && res.data.code === 200 && res.data.data) {
+          userData = res.data.data
+          success = true
+          console.log('使用格式1解析成功')
+        }
+        // 格式2: 直接返回用户数据
+        else if (res.statusCode === 200 && res.data && res.data.id) {
+          userData = res.data
+          success = true
+          console.log('使用格式2解析成功')
+        }
+        // 格式3: 其他可能的格式
+        else if (res.statusCode === 200 && res.data) {
+          userData = res.data
+          success = true
+          console.log('使用格式3解析成功')
+        }
+        
+        if (success && userData) {
+          // 更新全局用户信息
+          app.globalData.userInfo = userData
+          console.log('=== 用户数据详情 ===')
+          console.log('用户数据:', userData)
+          console.log('用户数据的所有字段:', Object.keys(userData))
+          
+          // 尝试不同的头像字段名
+          let avatarUrl = null
+          const possibleAvatarFields = ['avatar', 'avatar_url', 'avatarUrl', 'headimg', 'headimgurl', 'image', 'img']
+          
+          for (let field of possibleAvatarFields) {
+            if (userData[field] && userData[field].trim() !== '') {
+              avatarUrl = userData[field]
+              console.log(`找到头像字段: ${field} = ${avatarUrl}`)
+              break
+            }
+          }
+          
+          if (avatarUrl) {
+            // 处理头像URL，确保是完整的URL
+            if (!avatarUrl.startsWith('http')) {
+              // 如果不是完整URL，添加baseUrl前缀
+              const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
+              avatarUrl = `${baseUrl}${avatarUrl}`
+              console.log('添加baseUrl前缀后的头像URL:', avatarUrl)
+            }
+            
+            console.log('最终头像URL:', avatarUrl)
+            this.setData({
+              userAvatar: avatarUrl
+            })
+            console.log('=== 头像更新成功 ===')
+          } else {
+            console.log('未找到头像字段，使用默认头像')
+            console.log('检查过的字段:', possibleAvatarFields)
+            this.setData({
+              userAvatar: '../../assets/images/default-avatar.png'
+            })
+          }
+        } else {
+          console.log('API响应格式不支持:', res.data)
+          this.setData({
+            userAvatar: '../../assets/images/default-avatar.png'
+          })
+        }
+      },
+      fail: (err) => {
+        console.log('=== 网络请求失败 ===')
+        console.log('错误详情:', err)
+        this.setData({
+          userAvatar: '../../assets/images/default-avatar.png'
+        })
+      }
+    })
+  },
+
+  // 背景选择处理
+  onBackgroundChange(e) {
+    const index = e.detail.value
+    const backgrounds = ['white', 'tech', 'cute', 'dark']
+    this.setData({
+      selectedBackground: backgrounds[index]
+    })
+  },
+
+  // 手动刷新头像（用于调试）
+  refreshAvatar() {
+    console.log('手动刷新头像')
+    this.refreshUserInfo()
   },
 
   // 加载笔记详情

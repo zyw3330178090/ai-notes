@@ -98,6 +98,7 @@ func main() {
 			auth.POST("/ai/chat", aiHandler.Chat)
 			auth.POST("/ai/chat/stream", aiHandler.ChatStream)
 			auth.POST("/ai/polish", aiHandler.Polish)
+			auth.POST("/ai/ocr", aiHandler.OCR)
 
 			// RAG相关
 			auth.POST("/rag/query", ragHandler.RAGQuery)
