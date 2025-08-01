@@ -40,6 +40,7 @@ type Note struct {
 	ID         uint      `gorm:"primarykey" json:"id"`
 	Title      string    `gorm:"type:varchar(255);not null" json:"title"`
 	Content    string    `gorm:"type:text" json:"content"`
+	Summary    string    `gorm:"type:text;comment:'笔记摘要'" json:"summary,omitempty"`
 	UserID     uint      `gorm:"not null" json:"user_id"`
 	CategoryID *uint     `gorm:"default:null" json:"category_id"`
 	CreatedAt  time.Time `json:"created_at"`

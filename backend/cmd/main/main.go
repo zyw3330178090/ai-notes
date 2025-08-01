@@ -39,7 +39,7 @@ func main() {
 	}
 
 	// 自动迁移数据库表结构
-	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.AudioSetting{}); err != nil {
+	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.AudioSetting{}, &model.ChatSession{}, &model.ChatMessage{}); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -47,19 +47,21 @@ func main() {
 	userService := service.NewUserService(database.DB)
 	aiService := service.NewAIService()
 	ragService := service.NewRAGService(database.DB, aiService)
-	noteService := service.NewNoteService(database.DB, ragService)
+	noteService := service.NewNoteService(database.DB, ragService, aiService)
 	mindMapService := service.NewMindMapService(aiService)
 	categoryService := service.NewCategoryService(database.DB)
 	uploadService := service.NewUploadService()
+	chatSessionService := service.NewChatSessionService()
 
 	// 初始化处理器
 	userHandler := api.NewUserHandler(userService)
 	noteHandler := api.NewNoteHandler(noteService)
-	aiHandler := api.NewAIHandler(aiService, ragService)
+	aiHandler := api.NewAIHandler(aiService, ragService, chatSessionService, noteService)
 	ragHandler := api.NewRAGHandler(ragService)
 	mindMapHandler := api.NewMindMapHandler(mindMapService)
 	categoryHandler := api.NewCategoryHandler(categoryService)
 	uploadHandler := api.NewUploadHandler(uploadService)
+	chatSessionHandler := api.NewChatSessionHandler(chatSessionService)
 
 	// 设置路由
 	r := gin.Default()
@@ -104,6 +106,7 @@ func main() {
 
 			// AI相关
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)
+			auth.GET("/ai/summary/:id", aiHandler.GetNoteSummary)
 			auth.POST("/ai/chat", aiHandler.Chat)
 			auth.POST("/ai/chat/stream", aiHandler.ChatStream)
 			auth.POST("/ai/polish", aiHandler.Polish)
@@ -124,6 +127,15 @@ func main() {
 			auth.POST("/categories", categoryHandler.CreateCategory)
 			auth.PUT("/categories/:id", categoryHandler.UpdateCategory)
 			auth.DELETE("/categories/:id", categoryHandler.DeleteCategory)
+
+			// 聊天会话相关
+			auth.GET("/ai/sessions", chatSessionHandler.GetUserSessions)
+			auth.POST("/ai/sessions", chatSessionHandler.CreateSession)
+			auth.GET("/ai/sessions/default", chatSessionHandler.GetDefaultSession)
+			auth.GET("/ai/sessions/:id/messages", chatSessionHandler.GetSessionMessages)
+			auth.PUT("/ai/sessions/:id/title", chatSessionHandler.UpdateSessionTitle)
+			auth.DELETE("/ai/sessions/:id", chatSessionHandler.DeleteSession)
+			auth.GET("/ai/sessions/:id", chatSessionHandler.GetSession)
 
 			// 文件上传相关
 			auth.POST("/upload/image", uploadHandler.UploadImage)

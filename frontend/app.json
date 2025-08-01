@@ -4,6 +4,7 @@
     "pages/index/index",
     "pages/editor/index",
     "pages/ai/index",
+    "pages/sessions/index",
     "pages/profile/index",
     "pages/mindmap/index",
     "pages/trash/index"

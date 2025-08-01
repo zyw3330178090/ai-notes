@@ -1,5 +1,15 @@
 <!--pages/ai/index.wxml-->
 <view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
+  <!-- 会话标题 -->
+  <view class="session-header" wx:if="{{currentSessionTitle}}">
+    <text class="session-title">{{currentSessionTitle}}</text>
+  </view>
+
+  <!-- 会话列表按钮 -->
+  <view class="session-list-btn" bindtap="goToSessions">
+    <text class="session-list-icon">📋</text>
+  </view>
+
   <!-- 背景选择器 -->
   <view class="background-selector">
     <picker 

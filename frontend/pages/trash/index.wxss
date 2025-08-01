@@ -76,6 +76,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 40rpx;
+  min-height: 40rpx;
 }
 
 .checkbox-inner {
@@ -90,6 +92,8 @@
   transition: all 0.3s ease;
   position: relative;
   box-sizing: border-box;
+  min-width: 40rpx;
+  min-height: 40rpx;
 }
 
 .checkbox-inner.checked {
@@ -103,6 +107,9 @@
   font-weight: bold;
   line-height: 1;
   display: block;
+  width: 20rpx;
+  height: 20rpx;
+  text-align: center;
 }
 
 /* 笔记内容 */
@@ -189,26 +196,59 @@
 .select-all {
   display: flex;
   align-items: center;
+  padding: 16rpx 24rpx;
+  background: #f8f9fa;
+  border-radius: 50rpx;
+  height: 80rpx;
+  box-sizing: border-box;
+}
+
+.select-all .checkbox {
+  margin-right: 15rpx;
+  margin-top: 0;
+  width: 40rpx;
+  height: 40rpx;
+  min-width: 40rpx;
+  min-height: 40rpx;
+}
+
+.select-all .checkbox-inner {
+  width: 40rpx;
+  height: 40rpx;
+  min-width: 40rpx;
+  min-height: 40rpx;
+  border-radius: 50%;
 }
 
 .select-all-text {
-  font-size: 28rpx;
+  font-size: 30rpx;
   color: #333;
   margin-left: 15rpx;
+  font-weight: 500;
 }
 
 .action-buttons {
   display: flex;
-  gap: 20rpx;
+  gap: 15rpx;
+  flex: 1;
+  margin-left: 20rpx;
 }
 
 .restore-btn, .delete-btn {
   border: none;
   border-radius: 50rpx;
-  padding: 15rpx 30rpx;
-  font-size: 28rpx;
+  padding: 16rpx 24rpx;
+  font-size: 30rpx;
   font-weight: 500;
-  min-width: 120rpx;
+  flex: 1;
+  height: 80rpx;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin: 0;
+  box-sizing: border-box;
 }
 
 .restore-btn {
@@ -216,9 +256,10 @@
   color: white;
 }
 
-.restore-btn[disabled] {
+.restore-btn.disabled {
   background: #ccc;
   color: #999;
+  pointer-events: none;
 }
 
 .delete-btn {
@@ -226,7 +267,61 @@
   color: white;
 }
 
-.delete-btn[disabled] {
+.delete-btn.disabled {
   background: #ccc;
   color: #999;
+  pointer-events: none;
+}
+
+.restore-btn:active {
+  opacity: 0.8;
+  transform: scale(0.95);
+}
+
+.delete-btn:active {
+  opacity: 0.8;
+  transform: scale(0.95);
+}
+
+/* 按钮文本样式 */
+.btn-text {
+  font-size: 30rpx;
+  font-weight: 500;
+  white-space: nowrap;
+  line-height: 1;
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+}
+
+.btn-count {
+  position: absolute;
+  top: -6rpx;
+  right: -6rpx;
+  background: #fff;
+  color: #333;
+  font-size: 22rpx;
+  font-weight: bold;
+  min-width: 36rpx;
+  height: 36rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx solid currentColor;
+  box-sizing: border-box;
+}
+
+.restore-btn .btn-count {
+  color: #4CAF50;
+}
+
+.delete-btn .btn-count {
+  color: #ff4757;
+}
+
+.restore-btn.disabled .btn-count,
+.delete-btn.disabled .btn-count {
+  color: #999;
+  border-color: #999;
 } 

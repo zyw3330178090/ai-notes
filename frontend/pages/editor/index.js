@@ -222,6 +222,13 @@ Page({
             importedFromUrl: false, // 重置导入标记
             importedUrl: '' // 清空导入的URL
           })
+          
+          // 如果是编辑模式且笔记内容发生变化，清空摘要缓存
+          if (this.data.isEditing && this.data.isContentChanged) {
+            app.clearNoteSummaryInCache(note.id)
+            console.log('笔记内容已更新，清空摘要缓存')
+          }
+          
           wx.showToast({
             title: '保存成功',
             icon: 'success'
@@ -278,6 +285,25 @@ Page({
       showFeaturePanel: false
     })
 
+    // 优先从缓存获取摘要
+    const cachedNotes = app.getNotesFromCache()
+    const cachedNote = cachedNotes.find(n => n.id === note.id)
+    
+    if (cachedNote && cachedNote.summary) {
+      console.log('使用缓存的摘要')
+      wx.showModal({
+        title: '生成摘要',
+        content: cachedNote.summary,
+        showCancel: false
+      })
+      this.setData({ 
+        loading: false,
+        loadingText: ''
+      })
+      return
+    }
+
+    // 如果没有缓存摘要，调用API生成
     wx.request({
       url: `${app.globalData.baseUrl}/ai/summary`,
       method: 'POST',
@@ -286,13 +312,18 @@ Page({
         'Authorization': `Bearer ${app.globalData.token}`
       },
       data: {
-        content: note.content
+        note_id: note.id
       },
       success: (res) => {
         if (res.statusCode === 200) {
+          const summary = res.data.data.summary
+          
+          // 更新缓存中的摘要
+          app.updateNoteSummaryInCache(note.id, summary)
+          
           wx.showModal({
             title: '生成摘要',
-            content: res.data.data.summary,
+            content: summary,
             showCancel: false
           })
         } else {

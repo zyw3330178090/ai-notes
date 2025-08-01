@@ -582,40 +582,76 @@ func (s *AIService) ChatStream(messages []ChatMessage, responseChan chan<- strin
 		return
 	}
 
-	// 处理流式响应
+	// 处理流式响应 - 使用更大的缓冲区和更可靠的数据处理
 	reader := resp.Body
-	buf := make([]byte, 1024)
+	buf := make([]byte, 4096) // 增大缓冲区到4KB
+	var buffer strings.Builder
+
 	for {
 		n, err := reader.Read(buf)
 		if n > 0 {
-			data := string(buf[:n])
+			// 将读取的数据添加到缓冲区
+			buffer.Write(buf[:n])
+			data := buffer.String()
+
+			// 按行分割，但保留最后一行（可能不完整）
 			lines := strings.Split(data, "\n")
-			for _, line := range lines {
-				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "data:") {
-					jsonData := strings.TrimPrefix(line, "data:")
-					if jsonData == "[DONE]" {
-						responseChan <- "[DONE]" // 发送完成信号
-						return                   // 流式输出结束
+			// 保留最后一行（可能不完整）用于下次处理
+			if len(lines) > 1 {
+				// 处理完整的行
+				for i := 0; i < len(lines)-1; i++ {
+					line := strings.TrimSpace(lines[i])
+					if line == "" {
+						continue
 					}
 
-					// 解析JSON响应
-					var streamResp ChatStreamResponse
-					if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
-						if streamResp.Output.Text != "" {
-							responseChan <- streamResp.Output.Text
-						}
-						// 检查是否完成
-						if streamResp.Output.FinishReason == "stop" {
+					if strings.HasPrefix(line, "data:") {
+						jsonData := strings.TrimPrefix(line, "data:")
+						if jsonData == "[DONE]" {
 							responseChan <- "[DONE]" // 发送完成信号
-							return
+							return                   // 流式输出结束
+						}
+
+						// 解析JSON响应
+						var streamResp ChatStreamResponse
+						if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
+							if streamResp.Output.Text != "" {
+								responseChan <- streamResp.Output.Text
+							}
+							// 检查是否完成
+							if streamResp.Output.FinishReason == "stop" {
+								responseChan <- "[DONE]" // 发送完成信号
+								return
+							}
 						}
 					}
 				}
+				// 重置缓冲区，只保留最后一行
+				buffer.Reset()
+				buffer.WriteString(lines[len(lines)-1])
 			}
 		}
 		if err != nil {
 			if err == io.EOF {
+				// 处理缓冲区中剩余的数据
+				remainingData := buffer.String()
+				if remainingData != "" {
+					line := strings.TrimSpace(remainingData)
+					if strings.HasPrefix(line, "data:") {
+						jsonData := strings.TrimPrefix(line, "data:")
+						if jsonData == "[DONE]" {
+							responseChan <- "[DONE]"
+							return
+						}
+
+						var streamResp ChatStreamResponse
+						if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
+							if streamResp.Output.Text != "" {
+								responseChan <- streamResp.Output.Text
+							}
+						}
+					}
+				}
 				responseChan <- "[DONE]" // 发送完成信号
 				break
 			}
@@ -701,36 +737,53 @@ func (s *AIService) chatStreamWithCustomModel(messages []ChatMessage, apiURL str
 		return
 	}
 
-	// 处理流式响应
+	// 处理流式响应 - 使用更大的缓冲区和更可靠的数据处理
 	reader := resp.Body
-	buf := make([]byte, 1024)
+	buf := make([]byte, 4096) // 增大缓冲区到4KB
+	var buffer strings.Builder
+
 	for {
 		n, err := reader.Read(buf)
 		if n > 0 {
-			data := string(buf[:n])
+			// 将读取的数据添加到缓冲区
+			buffer.Write(buf[:n])
+			data := buffer.String()
+
+			// 按行分割，但保留最后一行（可能不完整）
 			lines := strings.Split(data, "\n")
-			for _, line := range lines {
-				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "data:") {
-					jsonData := strings.TrimPrefix(line, "data:")
-					if jsonData == "[DONE]" {
-						responseChan <- "[DONE]" // 发送完成信号
-						return                   // 流式输出结束
+			// 保留最后一行（可能不完整）用于下次处理
+			if len(lines) > 1 {
+				// 处理完整的行
+				for i := 0; i < len(lines)-1; i++ {
+					line := strings.TrimSpace(lines[i])
+					if line == "" {
+						continue
 					}
 
-					// 解析JSON响应
-					var streamResp ChatStreamResponse
-					if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
-						if streamResp.Output.Text != "" {
-							responseChan <- streamResp.Output.Text
-						}
-						// 检查是否完成
-						if streamResp.Output.FinishReason == "stop" {
+					if strings.HasPrefix(line, "data:") {
+						jsonData := strings.TrimPrefix(line, "data:")
+						if jsonData == "[DONE]" {
 							responseChan <- "[DONE]" // 发送完成信号
-							return
+							return                   // 流式输出结束
+						}
+
+						// 解析JSON响应
+						var streamResp ChatStreamResponse
+						if err := json.Unmarshal([]byte(jsonData), &streamResp); err == nil {
+							if streamResp.Output.Text != "" {
+								responseChan <- streamResp.Output.Text
+							}
+							// 检查是否完成
+							if streamResp.Output.FinishReason == "stop" {
+								responseChan <- "[DONE]" // 发送完成信号
+								return
+							}
 						}
 					}
 				}
+				// 重置缓冲区，只保留最后一行
+				buffer.Reset()
+				buffer.WriteString(lines[len(lines)-1])
 			}
 		}
 		if err != nil {

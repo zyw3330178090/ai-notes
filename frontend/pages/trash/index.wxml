@@ -52,12 +52,14 @@
     </view>
     
     <view class="action-buttons">
-      <button class="restore-btn" bindtap="batchRestore" disabled="{{selectedNotes.length === 0}}">
-        恢复 ({{selectedNotes.length}})
-      </button>
-      <button class="delete-btn" bindtap="batchDelete" disabled="{{selectedNotes.length === 0}}">
-        删除 ({{selectedNotes.length}})
-      </button>
+      <view class="restore-btn {{selectedNotes.length === 0 ? 'disabled' : ''}}" bindtap="batchRestore">
+        <text class="btn-text">恢复</text>
+        <text wx:if="{{selectedNotes.length > 0}}" class="btn-count">{{selectedNotes.length}}</text>
+      </view>
+      <view class="delete-btn {{selectedNotes.length === 0 ? 'disabled' : ''}}" bindtap="batchDelete">
+        <text class="btn-text">删除</text>
+        <text wx:if="{{selectedNotes.length > 0}}" class="btn-count">{{selectedNotes.length}}</text>
+      </view>
     </view>
   </view>
 </view> 

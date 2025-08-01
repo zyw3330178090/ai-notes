@@ -100,6 +100,9 @@ Page({
     app.globalData.token = token
     app.globalData.userInfo = user
     
+    // 初始化缓存
+    app.initializeCache()
+    
     wx.showToast({
       title: '登录成功',
       icon: 'success',

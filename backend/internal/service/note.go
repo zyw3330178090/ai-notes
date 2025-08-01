@@ -14,6 +14,7 @@ import (
 type NoteService struct {
 	db         *gorm.DB
 	ragService *RAGService
+	aiService  *AIService // 添加AI服务，用于生成摘要
 	// 异步处理相关
 	vectorQueue chan vectorTask
 	workerWg    sync.WaitGroup
@@ -28,16 +29,17 @@ type vectorTask struct {
 }
 
 // NewNoteService 创建笔记服务实例
-func NewNoteService(db *gorm.DB, ragService *RAGService) *NoteService {
+func NewNoteService(db *gorm.DB, ragService *RAGService, aiService *AIService) *NoteService {
 	service := &NoteService{
 		db:          db,
 		ragService:  ragService,
-		vectorQueue: make(chan vectorTask, 100), // 缓冲队列
+		aiService:   aiService,
+		vectorQueue: make(chan vectorTask, 100),
 		stopChan:    make(chan struct{}),
 	}
 
-	// 启动异步向量处理工作协程
-	service.startVectorWorkers(3) // 启动3个工作协程
+	// 启动向量处理工作协程
+	service.startVectorWorkers(3)
 
 	return service
 }
@@ -200,11 +202,31 @@ func (s *NoteService) GetNoteByID(userID, noteID uint) (*model.Note, error) {
 
 // UpdateNote 更新笔记
 func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) error {
-	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).Updates(map[string]interface{}{
+	// 先获取当前笔记内容，用于检测内容是否发生变化
+	var currentNote model.Note
+	if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&currentNote).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("笔记不存在")
+		}
+		return err
+	}
+
+	// 检测内容是否发生变化
+	contentChanged := currentNote.Content != req.Content
+
+	// 准备更新数据
+	updateData := map[string]interface{}{
 		"title":       req.Title,
 		"content":     req.Content,
 		"category_id": req.CategoryID,
-	})
+	}
+
+	// 如果内容发生变化，清空摘要
+	if contentChanged {
+		updateData["summary"] = ""
+	}
+
+	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).Updates(updateData)
 
 	if result.Error != nil {
 		return result.Error
@@ -535,4 +557,48 @@ func (s *NoteService) GetVectorQueueStatus() map[string]interface{} {
 		"active_workers":    3, // 固定为3个工作协程
 		"queue_utilization": float64(len(s.vectorQueue)) / float64(cap(s.vectorQueue)) * 100,
 	}
+}
+
+// GenerateNoteSummary 生成笔记摘要
+func (s *NoteService) GenerateNoteSummary(userID, noteID uint) (string, error) {
+	// 获取笔记内容
+	note, err := s.GetNoteByID(userID, noteID)
+	if err != nil {
+		return "", err
+	}
+
+	// 检查笔记内容是否为空
+	if note.Content == "" {
+		return "", errors.New("笔记内容为空，无法生成摘要")
+	}
+
+	// 使用AI服务生成摘要
+	summary, err := s.aiService.GenerateSummary(note.Content)
+	if err != nil {
+		return "", fmt.Errorf("生成摘要失败: %w", err)
+	}
+
+	// 将摘要保存到数据库
+	if err := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ?", noteID, userID).Update("summary", summary).Error; err != nil {
+		return "", fmt.Errorf("保存摘要失败: %w", err)
+	}
+
+	return summary, nil
+}
+
+// GetNoteSummary 获取笔记摘要（如果不存在则生成）
+func (s *NoteService) GetNoteSummary(userID, noteID uint) (string, error) {
+	// 获取笔记信息
+	note, err := s.GetNoteByID(userID, noteID)
+	if err != nil {
+		return "", err
+	}
+
+	// 如果已有摘要，直接返回
+	if note.Summary != "" {
+		return note.Summary, nil
+	}
+
+	// 如果没有摘要，生成并返回
+	return s.GenerateNoteSummary(userID, noteID)
 }

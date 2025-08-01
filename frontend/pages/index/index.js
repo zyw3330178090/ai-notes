@@ -194,11 +194,14 @@ Page({
           const { notes = [] } = res.data.data || {}
           console.log('获取到所有笔记数量:', notes.length)
           
-          // 缓存所有笔记
+          // 缓存所有笔记到本地和全局
           this.setData({
             allNotes: notes,
             notesCacheTimestamp: Date.now()
           })
+          
+          // 同时更新全局缓存
+          app.updateNotesCache(notes)
           
           // 筛选并显示当前分类的笔记
           this.filterAndDisplayNotes()
@@ -313,7 +316,11 @@ Page({
       allNotes,
       notesCacheTimestamp: Date.now()
     })
-    console.log('更新缓存中的笔记:', updatedNote.id)
+    
+    // 同时更新全局缓存
+    app.updateNotesCache(allNotes)
+    
+    console.log('更新笔记缓存:', updatedNote.id)
   },
 
   // 从缓存中删除笔记
@@ -324,6 +331,28 @@ Page({
       notesCacheTimestamp: Date.now()
     })
     console.log('从缓存中删除笔记:', noteId)
+  },
+
+  // 更新缓存中笔记的分类（删除分类时使用）
+  updateNotesCategoryInCache(deletedCategoryId, targetCategoryId = null) {
+    const allNotes = this.data.allNotes.map(note => {
+      if (note.category_id === deletedCategoryId) {
+        if (targetCategoryId) {
+          // 移动到目标分类
+          return { ...note, category_id: targetCategoryId }
+        } else {
+          // 删除笔记（返回null，后续会被过滤掉）
+          return null
+        }
+      }
+      return note
+    }).filter(note => note !== null) // 过滤掉被删除的笔记
+    
+    this.setData({
+      allNotes,
+      notesCacheTimestamp: Date.now()
+    })
+    console.log('更新缓存中笔记分类，删除分类ID:', deletedCategoryId, '目标分类ID:', targetCategoryId)
   },
 
   // 点击分类
@@ -482,19 +511,42 @@ Page({
             title: '删除成功',
             icon: 'success'
           })
-          // 如果删除的是当前选中的分类，重置选中状态
+          
+          // 如果删除的是当前选中的分类，重置选中状态为"全部"
           if (this.data.selectedCategoryId === editingCategory.id) {
-            this.setData({ selectedCategoryId: null })
+            this.setData({ 
+              selectedCategoryId: null,
+              page: 1,
+              keyword: '',
+              searchKeyword: ''
+            })
           }
-          // 只重新加载分类列表，不清除笔记缓存
+          
+          // 更新缓存中的笔记分类
+          const targetCategoryId = deleteOption === 'move' ? selectedTargetCategory.id : null
+          this.updateNotesCategoryInCache(editingCategory.id, targetCategoryId)
+          
+          // 重新加载分类列表
           this.loadCategories()
+          
+          // 从缓存中筛选并显示笔记
+          this.filterAndDisplayNotes()
           this.hideDeleteModal()
+          
+          console.log('删除分类后刷新完成，当前选中分类:', this.data.selectedCategoryId)
         } else {
           wx.showToast({
             title: res.data.error || '删除失败',
             icon: 'none'
           })
         }
+      },
+      fail: (error) => {
+        console.error('删除分类失败:', error)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
       }
     })
   },
