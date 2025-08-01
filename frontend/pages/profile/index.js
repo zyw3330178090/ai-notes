@@ -8,7 +8,8 @@ Page({
     userInfo: {},
     isEditing: false,
     isSaving: false,
-    tempUsername: ''
+    tempUsername: '',
+    hasDeletedNotes: false
   },
 
   /**
@@ -16,6 +17,21 @@ Page({
    */
   onLoad(options) {
     this.loadUserProfile();
+    this.checkDeletedNotes();
+  },
+
+  /**
+   * 生命周期函数--监听页面显示
+   */
+  onShow() {
+    this.checkDeletedNotes();
+    
+    // 检查是否需要更新回收站图标
+    const app = getApp();
+    if (app.globalData.needRefreshTrashIcon) {
+      this.checkDeletedNotes();
+      app.globalData.needRefreshTrashIcon = false;
+    }
   },
 
   loadUserProfile() {
@@ -44,6 +60,37 @@ Page({
       fail: () => {
         wx.showToast({ title: '获取用户信息失败', icon: 'none' });
       }
+    });
+  },
+
+  // 检查是否有已删除的笔记
+  checkDeletedNotes() {
+    const token = wx.getStorageSync('token');
+    if (!token) return;
+
+    wx.request({
+      url: 'http://localhost:8080/api/v1/notes/deleted?page=1&page_size=1',
+      method: 'GET',
+      header: {
+        'Authorization': 'Bearer ' + token
+      },
+      success: (res) => {
+        if (res.statusCode === 200 && res.data.data) {
+          this.setData({
+            hasDeletedNotes: res.data.data.total > 0
+          });
+        }
+      },
+      fail: () => {
+        // 请求失败时不显示错误，静默处理
+      }
+    });
+  },
+
+  // 跳转到回收站页面
+  goToTrash() {
+    wx.navigateTo({
+      url: '/pages/trash/index'
     });
   },
 
@@ -157,13 +204,6 @@ Page({
    * 生命周期函数--监听页面初次渲染完成
    */
   onReady() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面显示
-   */
-  onShow() {
 
   },
 

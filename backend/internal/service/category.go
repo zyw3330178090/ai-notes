@@ -114,7 +114,7 @@ func (s *CategoryService) GetCategoryWithNoteCount(userID uint) ([]map[string]in
 	var result []map[string]interface{}
 	err := s.db.Table("categories").
 		Select("categories.*, COUNT(notes.id) as note_count").
-		Joins("LEFT JOIN notes ON notes.category_id = categories.id").
+		Joins("LEFT JOIN notes ON notes.category_id = categories.id AND notes.is_deleted = 0").
 		Where("categories.user_id = ?", userID).
 		Group("categories.id").
 		Scan(&result).Error

@@ -202,7 +202,7 @@ func (s *RAGService) UpdateNoteVectors(noteID uint) error {
 	fmt.Printf("开始更新笔记 %d 的向量\n", noteID)
 
 	var note model.Note
-	if err := s.db.First(&note, noteID).Error; err != nil {
+	if err := s.db.Where("id = ? AND is_deleted = 0", noteID).First(&note).Error; err != nil {
 		fmt.Printf("获取笔记 %d 失败: %v\n", noteID, err)
 		return fmt.Errorf("获取笔记失败: %v", err)
 	}
@@ -246,8 +246,8 @@ func (s *RAGService) UpdateNoteVectors(noteID uint) error {
 	}
 
 	// 使用原生SQL更新，直接插入JSON字符串
-	sql := "UPDATE notes SET title_vector = ?, content_vector = ?, vector_updated_at = ? WHERE id = ?"
-	if err := s.db.Exec(sql, string(titleVectorJSON), string(contentVectorJSON), now, noteID).Error; err != nil {
+	sql := "UPDATE notes SET title_vector = ?, content_vector = ?, vector_updated_at = ?, vector_status = ? WHERE id = ?"
+	if err := s.db.Exec(sql, string(titleVectorJSON), string(contentVectorJSON), now, "completed", noteID).Error; err != nil {
 		fmt.Printf("更新向量失败: %v\n", err)
 		return fmt.Errorf("更新向量失败: %v", err)
 	}
@@ -295,8 +295,8 @@ func (s *RAGService) vectorSearch(userID uint, query string, limit int) ([]*RAGS
 	}
 
 	var notes []model.Note
-	// 查询有向量的笔记
-	if err := s.db.Where("user_id = ? AND content_vector IS NOT NULL", userID).Find(&notes).Error; err != nil {
+	// 查询有向量的未删除笔记
+	if err := s.db.Where("user_id = ? AND content_vector IS NOT NULL AND is_deleted = 0", userID).Find(&notes).Error; err != nil {
 		return nil, fmt.Errorf("查询笔记失败: %v", err)
 	}
 
@@ -335,10 +335,10 @@ func (s *RAGService) fulltextSearch(userID uint, query string, limit int) ([]*RA
 
 	// 使用MySQL全文检索
 	searchQuery := "MATCH(title, content) AGAINST(? IN NATURAL LANGUAGE MODE)"
-	if err := s.db.Where("user_id = ? AND "+searchQuery, userID, query).Find(&notes).Error; err != nil {
+	if err := s.db.Where("user_id = ? AND is_deleted = 0 AND "+searchQuery, userID, query).Find(&notes).Error; err != nil {
 		// 如果全文检索失败，使用LIKE查询作为备选
 		likeQuery := fmt.Sprintf("%%%s%%", query)
-		if err := s.db.Where("user_id = ? AND (title LIKE ? OR content LIKE ?)", userID, likeQuery, likeQuery).Find(&notes).Error; err != nil {
+		if err := s.db.Where("user_id = ? AND is_deleted = 0 AND (title LIKE ? OR content LIKE ?)", userID, likeQuery, likeQuery).Find(&notes).Error; err != nil {
 			return nil, fmt.Errorf("全文检索失败: %v", err)
 		}
 	}
@@ -568,7 +568,8 @@ func (s *RAGService) RAGQueryStream(userID uint, question string, responseChan c
 5. 保持客观中立的语气
 6. 直接回答问题，不要添加任何与回答不相关的说明文字
 7. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
-8. 返回格式使用普通文字，不要使用md格式，不要包含#、*等md格式的符号`,
+8. 返回格式使用普通文字，不要使用md格式，不要包含#、*等md格式的符号
+9. 注意严格遵守用户的需求来分析笔记`,
 		},
 		{
 			Role:    "user",
@@ -588,9 +589,9 @@ func (s *RAGService) BatchUpdateVectors(userID uint, batchSize int) error {
 
 	fmt.Printf("开始批量更新向量，用户ID: %d, 批量大小: %d\n", userID, batchSize)
 
-	// 先查询所有笔记
+	// 先查询所有未删除的笔记
 	var allNotes []model.Note
-	if err := s.db.Where("user_id = ?", userID).Find(&allNotes).Error; err != nil {
+	if err := s.db.Where("user_id = ? AND is_deleted = 0", userID).Find(&allNotes).Error; err != nil {
 		return fmt.Errorf("查询笔记失败: %v", err)
 	}
 
@@ -609,5 +610,38 @@ func (s *RAGService) BatchUpdateVectors(userID uint, batchSize int) error {
 	}
 
 	fmt.Printf("批量向量更新完成\n")
+	return nil
+}
+
+// UpdateMissingVectors 更新缺失向量的笔记（只处理向量为空的笔记）
+func (s *RAGService) UpdateMissingVectors(userID uint) error {
+	fmt.Printf("开始更新缺失向量的笔记，用户ID: %d\n", userID)
+
+	// 查询向量为空的未删除笔记
+	var notes []model.Note
+	if err := s.db.Where("user_id = ? AND is_deleted = 0 AND (content_vector IS NULL OR title_vector IS NULL OR JSON_LENGTH(content_vector) = 0 OR JSON_LENGTH(title_vector) = 0)", userID).Find(&notes).Error; err != nil {
+		return fmt.Errorf("查询缺失向量的笔记失败: %v", err)
+	}
+
+	fmt.Printf("找到 %d 条缺失向量的笔记\n", len(notes))
+
+	if len(notes) == 0 {
+		fmt.Printf("没有找到缺失向量的笔记\n")
+		return nil
+	}
+
+	// 处理缺失向量的笔记
+	for i, note := range notes {
+		fmt.Printf("处理笔记 %d/%d: ID=%d, 标题=%s\n", i+1, len(notes), note.ID, note.Title)
+
+		if err := s.UpdateNoteVectors(note.ID); err != nil {
+			fmt.Printf("更新笔记%d向量失败: %v\n", note.ID, err)
+			continue
+		}
+
+		fmt.Printf("笔记 %d 向量更新成功\n", note.ID)
+	}
+
+	fmt.Printf("缺失向量更新完成\n")
 	return nil
 }

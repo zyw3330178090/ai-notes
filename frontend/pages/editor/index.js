@@ -228,7 +228,8 @@ Page({
           })
           // 设置需要刷新笔记列表的标记
           app.globalData.needRefreshNotes = true
-          console.log('设置needRefreshNotes为true')
+          app.globalData.newNoteData = res.data.data // 保存新创建的笔记数据
+          console.log('设置needRefreshNotes为true，新笔记数据:', res.data.data)
           // 延迟返回，让用户看到保存成功的提示
           setTimeout(() => {
             this.skipSaveCheck = true // 设置跳过标记，避免重复提示

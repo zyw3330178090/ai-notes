@@ -8,7 +8,10 @@ import (
 
 	"ainotes/internal/model"
 
+	"errors"
+
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // NoteHandler 笔记处理器
@@ -185,4 +188,141 @@ func (h *NoteHandler) DeleteNote(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+}
+
+// GetDeletedNotes 获取已删除的笔记列表
+func (h *NoteHandler) GetDeletedNotes(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	// 获取分页参数
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
+
+	notes, total, err := h.noteService.GetDeletedNotes(userID, page, pageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取已删除笔记列表失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": gin.H{
+			"notes": notes,
+			"total": total,
+			"page":  page,
+		},
+	})
+}
+
+// RestoreNote 恢复笔记
+func (h *NoteHandler) RestoreNote(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	noteID, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的笔记ID"})
+		return
+	}
+
+	if err := h.noteService.RestoreNote(userID, uint(noteID)); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "恢复成功"})
+}
+
+// PermanentlyDeleteNote 彻底删除笔记
+func (h *NoteHandler) PermanentlyDeleteNote(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	noteID, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的笔记ID"})
+		return
+	}
+
+	if err := h.noteService.PermanentlyDeleteNote(userID, uint(noteID)); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "彻底删除成功"})
+}
+
+// BatchRestoreNotes 批量恢复笔记
+func (h *NoteHandler) BatchRestoreNotes(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req struct {
+		NoteIDs []uint `json:"note_ids" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的请求参数"})
+		return
+	}
+
+	if err := h.noteService.BatchRestoreNotes(userID, req.NoteIDs); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "批量恢复成功"})
+}
+
+// BatchPermanentlyDeleteNotes 批量彻底删除笔记
+func (h *NoteHandler) BatchPermanentlyDeleteNotes(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	var req struct {
+		NoteIDs []uint `json:"note_ids" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的请求参数"})
+		return
+	}
+
+	if err := h.noteService.BatchPermanentlyDeleteNotes(userID, req.NoteIDs); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "批量彻底删除成功"})
+}
+
+// GetNoteVectorStatus 获取笔记向量状态
+func (h *NoteHandler) GetNoteVectorStatus(c *gin.Context) {
+	noteIDStr := c.Param("id")
+	noteID, err := strconv.ParseUint(noteIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的笔记ID"})
+		return
+	}
+
+	userID := middleware.GetUserID(c)
+
+	// 获取笔记向量状态
+	status, err := h.noteService.GetNoteVectorStatus(userID, uint(noteID))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "笔记不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "查询成功",
+		"data":    status,
+	})
+}
+
+// GetVectorQueueStatus 获取向量处理队列状态
+func (h *NoteHandler) GetVectorQueueStatus(c *gin.Context) {
+	status := h.noteService.GetVectorQueueStatus()
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "查询成功",
+		"data":    status,
+	})
 }

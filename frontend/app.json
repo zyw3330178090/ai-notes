@@ -5,7 +5,8 @@
     "pages/editor/index",
     "pages/ai/index",
     "pages/profile/index",
-    "pages/mindmap/index"
+    "pages/mindmap/index",
+    "pages/trash/index"
   ],
   "window": {
     "backgroundTextStyle": "light",

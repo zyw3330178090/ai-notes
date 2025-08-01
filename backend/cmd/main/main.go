@@ -89,9 +89,18 @@ func main() {
 			auth.POST("/notes", noteHandler.CreateNote)
 			auth.POST("/notes/from-url", noteHandler.CreateNoteFromURL)
 			auth.GET("/notes/:id", noteHandler.GetNoteByID)
+			auth.GET("/notes/:id/vector-status", noteHandler.GetNoteVectorStatus)
+			auth.GET("/notes/vector-queue-status", noteHandler.GetVectorQueueStatus)
 			auth.PUT("/notes/:id", noteHandler.UpdateNote)
 			auth.DELETE("/notes/:id", noteHandler.DeleteNote)
 			auth.POST("/notes/fetch-content", noteHandler.FetchContentFromURL)
+
+			// 回收站相关
+			auth.GET("/notes/deleted", noteHandler.GetDeletedNotes)
+			auth.POST("/notes/:id/restore", noteHandler.RestoreNote)
+			auth.DELETE("/notes/:id/permanent", noteHandler.PermanentlyDeleteNote)
+			auth.POST("/notes/batch/restore", noteHandler.BatchRestoreNotes)
+			auth.POST("/notes/batch/permanent-delete", noteHandler.BatchPermanentlyDeleteNotes)
 
 			// AI相关
 			auth.POST("/ai/summary", aiHandler.GenerateSummary)
@@ -105,6 +114,7 @@ func main() {
 			auth.GET("/rag/search", ragHandler.SearchNotes)
 			auth.POST("/rag/vectors/:id", ragHandler.UpdateNoteVectors)
 			auth.POST("/rag/vectors/batch", ragHandler.BatchUpdateVectors)
+			auth.POST("/rag/vectors/missing", ragHandler.UpdateMissingVectors)
 
 			// 思维导图相关
 			auth.POST("/mindmap", mindMapHandler.GenerateMindMap)

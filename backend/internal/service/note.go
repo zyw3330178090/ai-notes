@@ -4,6 +4,8 @@ import (
 	"ainotes/internal/model"
 	"errors"
 	"fmt"
+	"sync"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -12,14 +14,115 @@ import (
 type NoteService struct {
 	db         *gorm.DB
 	ragService *RAGService
+	// 异步处理相关
+	vectorQueue chan vectorTask
+	workerWg    sync.WaitGroup
+	stopChan    chan struct{}
+}
+
+// vectorTask 向量处理任务
+type vectorTask struct {
+	noteID uint
+	userID uint
+	action string // "create", "update", "restore"
 }
 
 // NewNoteService 创建笔记服务实例
 func NewNoteService(db *gorm.DB, ragService *RAGService) *NoteService {
-	return &NoteService{
-		db:         db,
-		ragService: ragService,
+	service := &NoteService{
+		db:          db,
+		ragService:  ragService,
+		vectorQueue: make(chan vectorTask, 100), // 缓冲队列
+		stopChan:    make(chan struct{}),
 	}
+
+	// 启动异步向量处理工作协程
+	service.startVectorWorkers(3) // 启动3个工作协程
+
+	return service
+}
+
+// startVectorWorkers 启动向量处理工作协程
+func (s *NoteService) startVectorWorkers(workerCount int) {
+	for i := 0; i < workerCount; i++ {
+		s.workerWg.Add(1)
+		go s.vectorWorker(i)
+	}
+}
+
+// vectorWorker 向量处理工作协程
+func (s *NoteService) vectorWorker(workerID int) {
+	defer s.workerWg.Done()
+
+	for {
+		select {
+		case task := <-s.vectorQueue:
+			s.processVectorTask(task, workerID)
+		case <-s.stopChan:
+			return
+		}
+	}
+}
+
+// processVectorTask 处理向量任务
+func (s *NoteService) processVectorTask(task vectorTask, workerID int) {
+	fmt.Printf("[Worker %d] 开始处理向量任务: 笔记ID=%d, 用户ID=%d, 操作=%s\n",
+		workerID, task.noteID, task.userID, task.action)
+
+	// 更新状态为处理中
+	s.updateVectorStatus(task.noteID, "processing")
+
+	// 添加重试机制
+	maxRetries := 3
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		if err := s.ragService.UpdateNoteVectors(task.noteID); err != nil {
+			fmt.Printf("[Worker %d] 向量处理失败 (尝试 %d/%d): 笔记ID=%d, 错误=%v\n",
+				workerID, attempt, maxRetries, task.noteID, err)
+
+			if attempt < maxRetries {
+				// 等待一段时间后重试
+				time.Sleep(time.Duration(attempt) * time.Second)
+				continue
+			}
+
+			// 最后一次尝试失败，更新状态为失败
+			fmt.Printf("[Worker %d] 向量处理最终失败: 笔记ID=%d, 错误=%v\n",
+				workerID, task.noteID, err)
+			s.updateVectorStatus(task.noteID, "failed")
+			return
+		}
+
+		// 成功处理，更新状态为完成
+		fmt.Printf("[Worker %d] 向量处理成功: 笔记ID=%d, 操作=%s\n",
+			workerID, task.noteID, task.action)
+		s.updateVectorStatus(task.noteID, "completed")
+		return
+	}
+}
+
+// updateVectorStatus 更新向量状态
+func (s *NoteService) updateVectorStatus(noteID uint, status string) {
+	if err := s.db.Model(&model.Note{}).Where("id = ?", noteID).Update("vector_status", status).Error; err != nil {
+		fmt.Printf("更新向量状态失败: 笔记ID=%d, 状态=%s, 错误=%v\n", noteID, status, err)
+	}
+}
+
+// queueVectorTask 将向量任务加入队列
+func (s *NoteService) queueVectorTask(noteID, userID uint, action string) {
+	select {
+	case s.vectorQueue <- vectorTask{noteID: noteID, userID: userID, action: action}:
+		fmt.Printf("向量任务已加入队列: 笔记ID=%d, 操作=%s\n", noteID, action)
+	default:
+		// 队列已满，记录警告
+		fmt.Printf("警告: 向量处理队列已满，任务被丢弃: 笔记ID=%d, 操作=%s\n", noteID, action)
+	}
+}
+
+// Stop 停止服务
+func (s *NoteService) Stop() {
+	close(s.stopChan)
+	s.workerWg.Wait()
+	fmt.Println("笔记服务已停止")
 }
 
 // CreateNoteRequest 创建笔记请求
@@ -53,15 +156,7 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 	}
 
 	// 异步生成向量
-	go func() {
-		if s.ragService != nil {
-			if err := s.ragService.UpdateNoteVectors(note.ID); err != nil {
-				fmt.Printf("生成笔记向量失败: %v\n", err)
-			} else {
-				fmt.Printf("笔记 %d 向量生成成功\n", note.ID)
-			}
-		}
-	}()
+	s.queueVectorTask(note.ID, userID, "create")
 
 	return note, nil
 }
@@ -71,7 +166,7 @@ func (s *NoteService) GetNotes(userID uint, categoryID *uint, page, pageSize int
 	var notes []model.Note
 	var total int64
 
-	query := s.db.Model(&model.Note{}).Where("user_id = ?", userID)
+	query := s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = 0", userID)
 
 	if categoryID != nil {
 		query = query.Where("category_id = ?", *categoryID)
@@ -94,7 +189,7 @@ func (s *NoteService) GetNotes(userID uint, categoryID *uint, page, pageSize int
 // GetNoteByID 根据ID获取笔记
 func (s *NoteService) GetNoteByID(userID, noteID uint) (*model.Note, error) {
 	var note model.Note
-	if err := s.db.Where("id = ? AND user_id = ?", noteID, userID).First(&note).Error; err != nil {
+	if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("笔记不存在")
 		}
@@ -105,7 +200,7 @@ func (s *NoteService) GetNoteByID(userID, noteID uint) (*model.Note, error) {
 
 // UpdateNote 更新笔记
 func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) error {
-	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ?", noteID, userID).Updates(map[string]interface{}{
+	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).Updates(map[string]interface{}{
 		"title":       req.Title,
 		"content":     req.Content,
 		"category_id": req.CategoryID,
@@ -120,22 +215,14 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 	}
 
 	// 异步更新向量
-	go func() {
-		if s.ragService != nil {
-			if err := s.ragService.UpdateNoteVectors(noteID); err != nil {
-				fmt.Printf("更新笔记向量失败: %v\n", err)
-			} else {
-				fmt.Printf("笔记 %d 向量更新成功\n", noteID)
-			}
-		}
-	}()
+	s.queueVectorTask(noteID, userID, "update")
 
 	return nil
 }
 
-// DeleteNote 删除笔记
+// DeleteNote 删除笔记（逻辑删除）
 func (s *NoteService) DeleteNote(userID, noteID uint) error {
-	result := s.db.Where("id = ? AND user_id = ?", noteID, userID).Delete(&model.Note{})
+	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).Update("is_deleted", 1)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -147,13 +234,111 @@ func (s *NoteService) DeleteNote(userID, noteID uint) error {
 	return nil
 }
 
+// GetDeletedNotes 获取已删除的笔记列表
+func (s *NoteService) GetDeletedNotes(userID uint, page, pageSize int) ([]model.Note, int64, error) {
+	var notes []model.Note
+	var total int64
+
+	query := s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = 1", userID)
+
+	// 获取总数
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// 获取分页数据
+	offset := (page - 1) * pageSize
+	if err := query.Offset(offset).Limit(pageSize).Order("updated_at DESC").Find(&notes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return notes, total, nil
+}
+
+// RestoreNote 恢复笔记
+func (s *NoteService) RestoreNote(userID, noteID uint) error {
+	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 1", noteID, userID).Update("is_deleted", 0)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return errors.New("笔记不存在或未被删除")
+	}
+
+	// 检查并重新生成向量（如果向量为空）
+	var note model.Note
+	if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err == nil {
+		// 如果向量为空，重新生成
+		if len(note.ContentVector) == 0 || len(note.TitleVector) == 0 {
+			s.queueVectorTask(noteID, userID, "restore")
+		}
+	}
+
+	return nil
+}
+
+// PermanentlyDeleteNote 彻底删除笔记（物理删除）
+func (s *NoteService) PermanentlyDeleteNote(userID, noteID uint) error {
+	result := s.db.Where("id = ? AND user_id = ? AND is_deleted = 1", noteID, userID).Delete(&model.Note{})
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return errors.New("笔记不存在或未被删除")
+	}
+
+	return nil
+}
+
+// BatchRestoreNotes 批量恢复笔记
+func (s *NoteService) BatchRestoreNotes(userID uint, noteIDs []uint) error {
+	result := s.db.Model(&model.Note{}).Where("id IN ? AND user_id = ? AND is_deleted = 1", noteIDs, userID).Update("is_deleted", 0)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return errors.New("没有找到可恢复的笔记")
+	}
+
+	// 批量检查并重新生成向量（如果向量为空）
+	for _, noteID := range noteIDs {
+		// 检查笔记的向量是否为空
+		var note model.Note
+		if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err == nil {
+			// 如果向量为空，重新生成
+			if len(note.ContentVector) == 0 || len(note.TitleVector) == 0 {
+				s.queueVectorTask(noteID, userID, "restore")
+			}
+		}
+	}
+
+	return nil
+}
+
+// BatchPermanentlyDeleteNotes 批量彻底删除笔记
+func (s *NoteService) BatchPermanentlyDeleteNotes(userID uint, noteIDs []uint) error {
+	result := s.db.Where("id IN ? AND user_id = ? AND is_deleted = 1", noteIDs, userID).Delete(&model.Note{})
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return errors.New("没有找到可删除的笔记")
+	}
+
+	return nil
+}
+
 // SearchNotes 搜索笔记（支持分类筛选和全文搜索）
 func (s *NoteService) SearchNotes(userID uint, keyword string, categoryID *uint, page, pageSize int) ([]model.Note, int64, error) {
 	var notes []model.Note
 	var total int64
 
 	// 构建基础查询
-	query := s.db.Model(&model.Note{}).Where("user_id = ?", userID)
+	query := s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = 0", userID)
 
 	// 添加分类筛选
 	if categoryID != nil {
@@ -174,7 +359,7 @@ func (s *NoteService) SearchNotes(userID uint, keyword string, categoryID *uint,
 	// 如果全文搜索没有结果，回退到模糊搜索
 	if total == 0 && keyword != "" {
 		// 重新构建查询，使用LIKE模糊搜索
-		query = s.db.Model(&model.Note{}).Where("user_id = ? AND (title LIKE ? OR content LIKE ?)",
+		query = s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = 0 AND (title LIKE ? OR content LIKE ?)",
 			userID, "%"+keyword+"%", "%"+keyword+"%")
 
 		// 添加分类筛选
@@ -202,7 +387,7 @@ func (s *NoteService) SearchNotesLegacy(userID uint, keyword string, categoryID 
 	var notes []model.Note
 	var total int64
 
-	query := s.db.Model(&model.Note{}).Where("user_id = ? AND (title LIKE ? OR content LIKE ?)",
+	query := s.db.Model(&model.Note{}).Where("user_id = ? AND is_deleted = 0 AND (title LIKE ? OR content LIKE ?)",
 		userID, "%"+keyword+"%", "%"+keyword+"%")
 
 	// 添加分类筛选
@@ -287,6 +472,9 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 		return nil, err
 	}
 
+	// 异步生成向量
+	s.queueVectorTask(note.ID, userID, "create")
+
 	return note, nil
 }
 
@@ -320,4 +508,31 @@ func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*Fetch
 	}
 
 	return content, nil
+}
+
+// GetNoteVectorStatus 获取笔记向量状态
+func (s *NoteService) GetNoteVectorStatus(userID, noteID uint) (map[string]interface{}, error) {
+	var note model.Note
+	if err := s.db.Select("id, title, vector_status, vector_updated_at, content_vector, title_vector").Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"note_id":            note.ID,
+		"title":              note.Title,
+		"vector_status":      note.VectorStatus,
+		"vector_updated_at":  note.VectorUpdatedAt,
+		"has_content_vector": len(note.ContentVector) > 0,
+		"has_title_vector":   len(note.TitleVector) > 0,
+	}, nil
+}
+
+// GetVectorQueueStatus 获取向量处理队列状态
+func (s *NoteService) GetVectorQueueStatus() map[string]interface{} {
+	return map[string]interface{}{
+		"queue_length":      len(s.vectorQueue),
+		"queue_capacity":    cap(s.vectorQueue),
+		"active_workers":    3, // 固定为3个工作协程
+		"queue_utilization": float64(len(s.vectorQueue)) / float64(cap(s.vectorQueue)) * 100,
+	}
 }

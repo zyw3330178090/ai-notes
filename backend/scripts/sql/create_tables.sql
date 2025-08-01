@@ -34,6 +34,7 @@ CREATE TABLE `notes` (
   `category_id` bigint unsigned DEFAULT NULL,
   `created_at` datetime(3) DEFAULT NULL,
   `updated_at` datetime(3) DEFAULT NULL,
+  `is_deleted` tinyint(1) DEFAULT 0 COMMENT '逻辑删除标记：0-未删除，1-已删除',
   `source_type` varchar(20) DEFAULT NULL COMMENT '来源类型：manual/wechat/bilibili',
   `source_url` text COMMENT '原始链接或OSS地址',
   `content_vector` JSON DEFAULT NULL COMMENT '内容向量化字段，用于RAG检索',
@@ -46,6 +47,7 @@ CREATE TABLE `notes` (
   KEY `idx_notes_user_category` (`user_id`, `category_id`),
   KEY `idx_notes_source_type` (`source_type`),
   KEY `idx_notes_vector_updated` (`vector_updated_at`),
+  KEY `idx_notes_is_deleted` (`is_deleted`),
   FULLTEXT KEY `ft_title_content` (`title`, `content`) /*!50100 WITH PARSER `ngram` */,
   CONSTRAINT `fk_notes_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -92,6 +92,21 @@ func (h *RAGHandler) BatchUpdateVectors(c *gin.Context) {
 	})
 }
 
+// UpdateMissingVectors 更新缺失向量的笔记
+func (h *RAGHandler) UpdateMissingVectors(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	err := h.ragService.UpdateMissingVectors(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "缺失向量更新成功",
+	})
+}
+
 // SearchNotes RAG搜索笔记
 func (h *RAGHandler) SearchNotes(c *gin.Context) {
 	query := c.Query("q")

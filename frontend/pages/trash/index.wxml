@@ -1,0 +1,63 @@
+<!-- 回收站页面 -->
+<view class="trash-container">
+  <!-- 顶部导航栏 -->
+  <view class="trash-header">
+    <view class="header-left" bindtap="goBack">
+      <text class="back-icon">←</text>
+      <text class="header-title">回收站</text>
+    </view>
+    <view class="header-right">
+      <text wx:if="{{!isEditing}}" class="edit-btn" bindtap="startEdit">编辑</text>
+      <text wx:if="{{isEditing}}" class="cancel-btn" bindtap="cancelEdit">取消</text>
+    </view>
+  </view>
+
+  <!-- 笔记列表 -->
+  <view class="notes-list" wx:if="{{deletedNotes.length > 0}}">
+    <view class="note-item" wx:for="{{deletedNotes}}" wx:key="id">
+      <!-- 选择框 -->
+      <view wx:if="{{isEditing}}" class="checkbox" catchtap="toggleSelect" data-id="{{item.id}}">
+        <view class="checkbox-inner {{selectedNotes.indexOf(parseInt(item.id)) >= 0 ? 'checked' : ''}}">
+          <text wx:if="{{selectedNotes.indexOf(parseInt(item.id)) >= 0}}" class="check-icon">✓</text>
+        </view>
+      </view>
+      
+      <!-- 笔记内容 -->
+      <view class="note-content" bindtap="onNoteTap" data-note="{{item}}">
+        <view class="note-title">{{item.title}}</view>
+        <view class="note-preview">{{item.content}}</view>
+        <view class="note-meta">
+          <text class="delete-time">删除时间：{{item.deleted_at}}</text>
+          <text wx:if="{{item.category}}" class="category">{{item.category.name}}</text>
+        </view>
+      </view>
+
+
+    </view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-state" wx:if="{{deletedNotes.length === 0}}">
+    <image src="/assets/images/dustbin-blank.png" mode="aspectFit" class="empty-icon" />
+    <text class="empty-text">回收站是空的</text>
+  </view>
+
+  <!-- 底部操作栏 -->
+  <view class="bottom-actions" wx:if="{{isEditing && deletedNotes.length > 0}}">
+    <view class="select-all" bindtap="toggleSelectAll">
+      <view class="checkbox-inner {{isAllSelected ? 'checked' : ''}}">
+        <text wx:if="{{isAllSelected}}" class="check-icon">✓</text>
+      </view>
+      <text class="select-all-text">全选</text>
+    </view>
+    
+    <view class="action-buttons">
+      <button class="restore-btn" bindtap="batchRestore" disabled="{{selectedNotes.length === 0}}">
+        恢复 ({{selectedNotes.length}})
+      </button>
+      <button class="delete-btn" bindtap="batchDelete" disabled="{{selectedNotes.length === 0}}">
+        删除 ({{selectedNotes.length}})
+      </button>
+    </view>
+  </view>
+</view> 

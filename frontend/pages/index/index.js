@@ -45,10 +45,21 @@ Page({
     if (app.globalData.needRefreshNotes) {
       console.log('检测到需要刷新笔记列表')
       this.setData({ page: 1 })
-      // 清除缓存并强制刷新
-      this.clearCache()
-      this.loadCategories()
-      this.loadNotes(true) // 强制刷新
+      
+      // 如果有新笔记数据，直接添加到缓存
+      if (app.globalData.newNoteData) {
+        console.log('添加新笔记到缓存:', app.globalData.newNoteData)
+        this.addNoteToCache(app.globalData.newNoteData)
+        this.loadCategories()
+        this.filterAndDisplayNotes()
+        app.globalData.newNoteData = null
+      } else {
+        // 清除缓存并强制刷新
+        this.clearCache()
+        this.loadCategories()
+        this.loadNotes(true) // 强制刷新
+      }
+      
       app.globalData.needRefreshNotes = false
     } else {
       // 如果没有缓存或缓存过期，重新加载
@@ -69,9 +80,20 @@ Page({
     if (app.globalData.needRefreshNotes) {
       console.log('Tab点击检测到需要刷新笔记列表')
       this.setData({ page: 1 })
-      this.clearCache() // 清除缓存
-      this.loadCategories()
-      this.loadNotes(true) // 强制刷新
+      
+      // 如果有新笔记数据，直接添加到缓存
+      if (app.globalData.newNoteData) {
+        console.log('Tab点击添加新笔记到缓存:', app.globalData.newNoteData)
+        this.addNoteToCache(app.globalData.newNoteData)
+        this.loadCategories()
+        this.filterAndDisplayNotes()
+        app.globalData.newNoteData = null
+      } else {
+        this.clearCache() // 清除缓存
+        this.loadCategories()
+        this.loadNotes(true) // 强制刷新
+      }
+      
       app.globalData.needRefreshNotes = false
     }
   },
@@ -404,8 +426,7 @@ Page({
             title: `${editingCategory ? '编辑' : '添加'}成功`,
             icon: 'success'
           })
-          // 编辑分类后清除缓存，因为分类信息可能影响笔记显示
-          this.clearCache()
+          // 只重新加载分类列表，不清除笔记缓存
           this.loadCategories()
           this.hideCategoryModal()
         } else {
@@ -465,10 +486,8 @@ Page({
           if (this.data.selectedCategoryId === editingCategory.id) {
             this.setData({ selectedCategoryId: null })
           }
-          // 删除分类后清除缓存，因为可能影响笔记显示
-          this.clearCache()
+          // 只重新加载分类列表，不清除笔记缓存
           this.loadCategories()
-          this.loadNotes(true) // 强制刷新
           this.hideDeleteModal()
         } else {
           wx.showToast({
@@ -522,12 +541,12 @@ Page({
     })
   },
 
-  // 删除笔记
+  // 删除笔记（逻辑删除）
   onDeleteNote(e) {
     const note = e.currentTarget.dataset.note
     wx.showModal({
       title: '确认删除',
-      content: '确定要删除这条笔记吗？',
+      content: '确定要删除这条笔记吗？删除后可在回收站中恢复。',
       success: (res) => {
         if (res.confirm) {
           wx.request({
@@ -538,7 +557,7 @@ Page({
             },
             success: (res) => {
               if (res.statusCode === 200) {
-                // 直接从缓存中删除笔记
+                // 从缓存中移除笔记（逻辑删除）
                 this.removeNoteFromCache(note.id)
                 
                 // 重新筛选并显示

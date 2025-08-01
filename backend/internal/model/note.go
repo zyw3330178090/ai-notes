@@ -44,6 +44,7 @@ type Note struct {
 	CategoryID *uint     `gorm:"default:null" json:"category_id"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+	IsDeleted  bool      `gorm:"default:false;index" json:"is_deleted,omitempty"`
 	Category   *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 
 	// 内容来源相关字段
@@ -54,6 +55,7 @@ type Note struct {
 	ContentVector   Vector     `gorm:"type:json;comment:'内容向量化字段，用于RAG检索'" json:"content_vector,omitempty"`
 	TitleVector     Vector     `gorm:"type:json;comment:'标题向量化字段，用于RAG检索'" json:"title_vector,omitempty"`
 	VectorUpdatedAt *time.Time `gorm:"comment:'向量更新时间'" json:"vector_updated_at,omitempty"`
+	VectorStatus    string     `gorm:"type:varchar(20);default:'pending';comment:'向量状态：pending/processing/completed/failed'" json:"vector_status,omitempty"`
 }
 
 // TableName 指定表名
