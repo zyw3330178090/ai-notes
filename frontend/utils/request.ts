@@ -39,6 +39,7 @@ export const request = <T>(options: RequestOptions): Promise<T> => {
       method,
       data,
       header,
+      timeout: 10000, // 10秒超时
       success: (res: any) => {
         const response = res.data as ApiResponse<T>
         if (res.statusCode === 401) {

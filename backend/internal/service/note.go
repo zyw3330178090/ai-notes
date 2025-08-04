@@ -78,16 +78,16 @@ func (s *NoteService) processVectorTask(task vectorTask, workerID int) {
 	// 更新状态为处理中
 	s.updateVectorStatus(task.noteID, "processing")
 
-	// 添加重试机制
-	maxRetries := 3
+	// 添加重试机制，减少重试间隔
+	maxRetries := 2 // 减少重试次数
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		if err := s.ragService.UpdateNoteVectors(task.noteID); err != nil {
 			fmt.Printf("[Worker %d] 向量处理失败 (尝试 %d/%d): 笔记ID=%d, 错误=%v\n",
 				workerID, attempt, maxRetries, task.noteID, err)
 
 			if attempt < maxRetries {
-				// 等待一段时间后重试
-				time.Sleep(time.Duration(attempt) * time.Second)
+				// 减少重试等待时间
+				time.Sleep(time.Duration(attempt*500) * time.Millisecond)
 				continue
 			}
 
@@ -136,6 +136,8 @@ type CreateNoteRequest struct {
 	Title      string `json:"title" binding:"required"`
 	Content    string `json:"content"`
 	CategoryID *uint  `json:"category_id"`
+	SourceType string `json:"source_type"` // 来源类型：manual, bilibili, wechat
+	SourceURL  string `json:"source_url"`  // 来源URL
 }
 
 // UpdateNoteRequest 更新笔记请求
@@ -147,37 +149,29 @@ type UpdateNoteRequest struct {
 
 // CreateNote 创建笔记
 func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.Note, error) {
+	// 设置默认的来源类型
+	sourceType := req.SourceType
+	if sourceType == "" {
+		sourceType = "manual" // 默认为手动创建
+	}
+
 	note := &model.Note{
 		Title:      req.Title,
 		Content:    req.Content,
 		CategoryID: req.CategoryID,
 		UserID:     userID,
-		// 明确设置来源相关字段的默认值
-		SourceType: "manual", // 手动创建的笔记
-		SourceURL:  "",
+		SourceType: sourceType,
+		SourceURL:  req.SourceURL,
 	}
 
 	if err := s.db.Create(note).Error; err != nil {
 		return nil, err
 	}
 
-	// 异步生成向量
+	// 立即将向量生成任务加入队列，不等待执行
 	s.queueVectorTask(note.ID, userID, "create")
 
-	// 异步生成播客（使用默认音色）
-	if s.ttsService != nil {
-		text := note.Title
-		if note.Content != "" {
-			if text != "" {
-				text += "。"
-			}
-			text += note.Content
-		}
-		if text != "" {
-			defaultVoice := "zh-CN-XiaoxiaoNeural" // 默认音色
-			s.ttsService.QueuePodcastGeneration(note.ID, userID, text, defaultVoice)
-		}
-	}
+	// 注意：从链接导入的笔记不生成TTS播客，因为导入时已经处理了音频
 
 	return note, nil
 }
@@ -263,23 +257,10 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 		return errors.New("笔记不存在")
 	}
 
-	// 异步更新向量
+	// 立即将向量更新任务加入队列，不等待执行
 	s.queueVectorTask(noteID, userID, "update")
 
-	// 如果标题或内容发生变化，异步重新生成播客
-	if (titleChanged || contentChanged) && s.ttsService != nil {
-		text := req.Title
-		if req.Content != "" {
-			if text != "" {
-				text += "。"
-			}
-			text += req.Content
-		}
-		if text != "" {
-			defaultVoice := "zh-CN-XiaoxiaoNeural" // 默认音色
-			s.ttsService.QueuePodcastGeneration(noteID, userID, text, defaultVoice)
-		}
-	}
+	// 注意：从链接导入的笔记更新时不重新生成TTS播客，因为导入时已经处理了音频
 
 	return nil
 }

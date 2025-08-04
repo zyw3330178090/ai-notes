@@ -132,8 +132,8 @@ func (f *BilibiliFetcher) Fetch(url string) (*FetchedContent, error) {
 
 	fmt.Printf("获取到的视频信息: %+v\n", videoInfo)
 
-	// 下载视频并提取音频，直接上传到OSS
-	audioURL, err := f.downloadAndExtractAudio(url)
+	// 下载视频并提取音频
+	audioResult, err := f.downloadAndExtractAudio(url)
 	var transcript string
 	var sourceURL string
 	if err != nil {
@@ -141,15 +141,24 @@ func (f *BilibiliFetcher) Fetch(url string) (*FetchedContent, error) {
 		// 如果下载失败，继续处理其他信息，SourceURL为null
 		sourceURL = ""
 	} else {
-		fmt.Printf("音频已上传到OSS: %s\n", audioURL)
-		sourceURL = audioURL
-
-		// 直接使用OSS URL进行音频转文本
-		transcript, err = f.transcribeWithQwen(audioURL)
-		if err != nil {
-			fmt.Printf("音频转文本失败: %v\n", err)
+		// 检查返回结果类型
+		if strings.HasPrefix(audioResult, "TRANSCRIPT:") {
+			// 这是分段处理后的转写结果
+			transcript = strings.TrimPrefix(audioResult, "TRANSCRIPT:")
+			sourceURL = "" // 分段处理不保存原始音频URL
+			fmt.Printf("分段音频转文本成功，长度: %d\n", len(transcript))
 		} else {
-			fmt.Printf("音频转文本成功: %s\n", transcript)
+			// 这是OSS URL，需要进一步转写
+			sourceURL = audioResult
+			fmt.Printf("音频已上传到OSS: %s\n", audioResult)
+
+			// 直接使用OSS URL进行音频转文本
+			transcript, err = f.transcribeWithQwen(audioResult)
+			if err != nil {
+				fmt.Printf("音频转文本失败: %v\n", err)
+			} else {
+				fmt.Printf("音频转文本成功: %s\n", transcript)
+			}
 		}
 	}
 
@@ -191,27 +200,53 @@ func (f *BilibiliFetcher) downloadAndExtractAudio(url string) (string, error) {
 		return "", fmt.Errorf("audio file not found after download")
 	}
 
-	// 直接上传到OSS
-	objectName, err := f.uploadToOSS(tempFile)
+	// 获取音频时长
+	duration, err := f.getAudioDuration(tempFile)
 	if err != nil {
-		// 清理临时文件
 		os.Remove(tempFile)
-		return "", fmt.Errorf("上传到OSS失败: %v", err)
+		return "", fmt.Errorf("failed to get audio duration: %v", err)
 	}
 
-	// 获取OSS URL
-	ossURL, err := f.getOSSURL(objectName)
-	if err != nil {
+	fmt.Printf("音频时长: %.2f秒 (%.2f分钟)\n", duration, duration/60)
+
+	// 如果音频时长小于等于3分钟，直接处理
+	if duration <= 180.0 {
+		// 直接上传到OSS
+		objectName, err := f.uploadToOSS(tempFile)
+		if err != nil {
+			os.Remove(tempFile)
+			return "", fmt.Errorf("上传到OSS失败: %v", err)
+		}
+
+		// 获取OSS URL
+		ossURL, err := f.getOSSURL(objectName)
+		if err != nil {
+			os.Remove(tempFile)
+			return "", fmt.Errorf("获取OSS URL失败: %v", err)
+		}
+
 		// 清理临时文件
 		os.Remove(tempFile)
-		return "", fmt.Errorf("获取OSS URL失败: %v", err)
+
+		fmt.Printf("音频已上传到OSS: %s\n", ossURL)
+		return ossURL, nil
+	}
+
+	// 如果音频时长大于3分钟，进行分段处理
+	fmt.Printf("音频时长超过3分钟，开始分段处理...\n")
+
+	// 分段处理音频
+	transcript, err := f.processLongAudio(tempFile, duration)
+	if err != nil {
+		os.Remove(tempFile)
+		return "", fmt.Errorf("分段处理音频失败: %v", err)
 	}
 
 	// 清理临时文件
 	os.Remove(tempFile)
 
-	fmt.Printf("音频已上传到OSS: %s\n", ossURL)
-	return ossURL, nil
+	// 返回转写结果（这里返回一个特殊标记，表示这是转写结果而不是URL）
+	return "TRANSCRIPT:" + transcript, nil
 }
 
 // buildContent 构建完整内容
@@ -348,6 +383,28 @@ func (p *AudioProcessor) splitAudio(audioPath string) ([]AudioSegment, error) {
 }
 
 // getAudioDuration 获取音频时长
+func (f *BilibiliFetcher) getAudioDuration(audioPath string) (float64, error) {
+	// 使用FFprobe获取音频时长
+	cmd := exec.Command("ffprobe",
+		"-v", "quiet",
+		"-show_entries", "format=duration",
+		"-of", "csv=p=0",
+		audioPath)
+
+	output, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get audio duration: %v", err)
+	}
+
+	duration, err := strconv.ParseFloat(strings.TrimSpace(string(output)), 64)
+	if err != nil {
+		return 0, fmt.Errorf("failed to parse duration: %v", err)
+	}
+
+	return duration, nil
+}
+
+// getAudioDuration 获取音频时长 (AudioProcessor版本)
 func (p *AudioProcessor) getAudioDuration(audioPath string) (float64, error) {
 	// 使用FFprobe获取音频时长
 	cmd := exec.Command("ffprobe",
@@ -699,6 +756,138 @@ func (f *BilibiliFetcher) getOSSURL(objectName string) (string, error) {
 
 	fmt.Printf("获取到OSS URL: %s\n", signedURL)
 	return signedURL, nil
+}
+
+// processLongAudio 处理长音频（大于3分钟）
+func (f *BilibiliFetcher) processLongAudio(audioPath string, duration float64) (string, error) {
+	// 分段时长设置为2分钟（120秒）
+	segmentDuration := 120.0
+
+	// 计算分段数量
+	segmentCount := int(math.Ceil(duration / segmentDuration))
+	fmt.Printf("音频将分为 %d 段，每段 %.1f 秒\n", segmentCount, segmentDuration)
+
+	// 创建分段
+	segments := make([]AudioSegment, segmentCount)
+
+	// 使用FFmpeg分割音频
+	for i := 0; i < segmentCount; i++ {
+		startTime := float64(i) * segmentDuration
+		endTime := math.Min(startTime+segmentDuration, duration)
+
+		// 生成分段文件路径
+		segmentPath := filepath.Join(filepath.Dir(audioPath), fmt.Sprintf("segment_%d.mp3", i))
+
+		// FFmpeg命令分割音频
+		cmd := exec.Command("ffmpeg",
+			"-i", audioPath,
+			"-ss", fmt.Sprintf("%.2f", startTime),
+			"-t", fmt.Sprintf("%.2f", endTime-startTime),
+			"-c", "copy",
+			"-y", // 覆盖输出文件
+			segmentPath)
+
+		if err := cmd.Run(); err != nil {
+			return "", fmt.Errorf("failed to split audio segment %d: %v", i, err)
+		}
+
+		segments[i] = AudioSegment{
+			StartTime: startTime,
+			EndTime:   endTime,
+			Duration:  endTime - startTime,
+			FilePath:  segmentPath,
+		}
+
+		fmt.Printf("分段 %d: %.1f - %.1f 秒\n", i+1, startTime, endTime)
+	}
+
+	// 并发处理所有分段
+	var wg sync.WaitGroup
+	errChan := make(chan error, segmentCount)
+
+	// 限制并发数量
+	semaphore := make(chan struct{}, 3) // 最多3个并发
+
+	for i := range segments {
+		wg.Add(1)
+		go func(segment *AudioSegment, segmentIndex int) {
+			defer wg.Done()
+
+			// 获取信号量
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+
+			fmt.Printf("开始处理分段 %d...\n", segmentIndex+1)
+
+			// 上传分段到OSS
+			objectName, err := f.uploadToOSS(segment.FilePath)
+			if err != nil {
+				errChan <- fmt.Errorf("分段 %d 上传失败: %v", segmentIndex+1, err)
+				return
+			}
+
+			// 获取OSS URL
+			ossURL, err := f.getOSSURL(objectName)
+			if err != nil {
+				errChan <- fmt.Errorf("分段 %d 获取OSS URL失败: %v", segmentIndex+1, err)
+				return
+			}
+
+			// 调用qwenasr转写
+			transcript, err := f.transcribeWithQwen(ossURL)
+			if err != nil {
+				errChan <- fmt.Errorf("分段 %d 转写失败: %v", segmentIndex+1, err)
+				return
+			}
+
+			segment.Transcript = transcript
+			fmt.Printf("分段 %d 处理完成\n", segmentIndex+1)
+
+			// 清理分段文件
+			os.Remove(segment.FilePath)
+
+		}(&segments[i], i)
+	}
+
+	wg.Wait()
+	close(errChan)
+
+	// 检查是否有错误
+	for err := range errChan {
+		return "", err
+	}
+
+	// 合并转写结果
+	transcript := f.mergeTranscripts(segments)
+
+	return transcript, nil
+}
+
+// mergeTranscripts 合并转写结果
+func (f *BilibiliFetcher) mergeTranscripts(segments []AudioSegment) string {
+	var builder strings.Builder
+
+	for i, segment := range segments {
+		if i > 0 {
+			// 在分段之间添加时间标记
+			builder.WriteString(fmt.Sprintf("\n\n[%s] ", f.formatTime(segment.StartTime)))
+		}
+
+		// 清理转写结果
+		transcript := strings.TrimSpace(segment.Transcript)
+		if transcript != "" {
+			builder.WriteString(transcript)
+		}
+	}
+
+	return builder.String()
+}
+
+// formatTime 格式化时间
+func (f *BilibiliFetcher) formatTime(seconds float64) string {
+	minutes := int(seconds) / 60
+	secs := int(seconds) % 60
+	return fmt.Sprintf("%02d:%02d", minutes, secs)
 }
 
 // transcribeWithQwen 使用通义千问ASR进行音频转文本

@@ -7,7 +7,9 @@ Page({
     note: {
       title: '',
       content: '',
-      category_id: null
+      category_id: null,
+      source_type: 'manual',
+      source_url: ''
     },
     categories: [],
     categoryIndex: 0,
@@ -382,30 +384,19 @@ Page({
 
     this.setData({ loading: true })
 
-    // 检查是否是从链接导入的内容
-    const isFromUrl = this.data.importedFromUrl && this.data.importedUrl
-
+    // 统一使用普通接口，不再区分是否从链接导入
     let url, method, data
 
-    if (isFromUrl && !note.id) {
-      // 新笔记且从链接导入，使用from-url接口
-      url = `${app.globalData.baseUrl}/notes/from-url`
-      method = 'POST'
-      data = {
-        url: this.data.importedUrl,
-        category_id: note.category_id || this.data.categories[0].id
-      }
-    } else {
-      // 编辑现有笔记或手动创建的笔记，使用普通接口
-      url = note.id ? 
-        `${app.globalData.baseUrl}/notes/${note.id}` :
-        `${app.globalData.baseUrl}/notes`
-      method = note.id ? 'PUT' : 'POST'
-      data = {
-        title: note.title,
-        content: note.content,
-        category_id: note.category_id || this.data.categories[0].id
-      }
+    url = note.id ? 
+      `${app.globalData.baseUrl}/notes/${note.id}` :
+      `${app.globalData.baseUrl}/notes`
+    method = note.id ? 'PUT' : 'POST'
+    data = {
+      title: note.title,
+      content: note.content,
+      category_id: note.category_id || this.data.categories[0].id,
+      source_type: note.source_type || 'manual',
+      source_url: note.source_url || ''
     }
 
     wx.request({
@@ -438,11 +429,9 @@ Page({
           app.globalData.needRefreshNotes = true
           app.globalData.newNoteData = res.data.data // 保存新创建的笔记数据
           console.log('设置needRefreshNotes为true，新笔记数据:', res.data.data)
-          // 延迟返回，让用户看到保存成功的提示
-          setTimeout(() => {
-            this.skipSaveCheck = true // 设置跳过标记，避免重复提示
-            this.navigateBack()
-          }, 1500)
+          // 立即返回，不等待异步任务完成
+          this.skipSaveCheck = true // 设置跳过标记，避免重复提示
+          this.navigateBack()
         } else {
           wx.showToast({
             title: res.data.error || '保存失败',
@@ -1026,10 +1015,20 @@ Page({
       success: (res) => {
         if (res.statusCode === 200) {
           const fetchedContent = res.data.data
+          // 根据URL类型确定source_type
+          let sourceType = 'manual'
+          if (extractedUrl.includes('bilibili.com') || extractedUrl.includes('b23.tv')) {
+            sourceType = 'bilibili'
+          } else if (extractedUrl.includes('weixin.qq.com')) {
+            sourceType = 'wechat'
+          }
+
           // 将获取的内容填充到编辑器中（不保存到数据库）
           this.setData({
             'note.title': fetchedContent.title || this.data.note.title,
             'note.content': fetchedContent.content || this.data.note.content,
+            'note.source_type': sourceType,
+            'note.source_url': extractedUrl,
             importUrl: '',
             isContentChanged: true, // 标记内容已修改，需要保存
             importedFromUrl: true, // 标记从链接导入
