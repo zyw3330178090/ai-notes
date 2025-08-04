@@ -1,13 +1,29 @@
 <!--pages/ai/index.wxml-->
 <view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
-  <!-- 会话标题 -->
-  <view class="session-header" wx:if="{{currentSessionTitle}}">
-    <text class="session-title">{{currentSessionTitle}}</text>
-  </view>
-
-  <!-- 会话列表按钮 -->
-  <view class="session-list-btn" bindtap="goToSessions">
-    <text class="session-list-icon">📋</text>
+  <!-- 会话管理下拉框 -->
+  <view class="session-manager">
+    <picker 
+      mode="selector" 
+      range="{{sessionList}}" 
+      range-key="title"
+      value="{{currentSessionIndex}}"
+      bindchange="onSessionChange"
+    >
+      <view class="session-picker">
+        <text class="session-picker-text">{{currentSessionTitle || '选择会话'}}</text>
+        <text class="session-picker-arrow">▼</text>
+      </view>
+    </picker>
+    
+    <!-- 删除会话按钮 -->
+    <view class="delete-session-btn" bindtap="onDeleteSession" wx:if="{{sessionList.length > 1}}">
+      <text class="delete-session-icon">🗑️</text>
+    </view>
+    
+    <!-- 新建会话按钮 -->
+    <view class="new-session-btn" bindtap="createNewSession">
+      <text class="new-session-icon">+</text>
+    </view>
   </view>
 
   <!-- 背景选择器 -->
@@ -30,6 +46,7 @@
     class="chat-container" 
     scroll-y="true" 
     scroll-into-view="{{scrollToMessage}}"
+    scroll-top="{{scrollTop}}"
     bindscrolltoupper="onScrollToUpper"
   >
     <view class="messages">
@@ -70,7 +87,7 @@
       </view>
 
       <!-- 加载状态 -->
-      <view class="message assistant" wx:if="{{loading && !isStreaming}}">
+      <view class="message assistant" wx:if="{{loading && !isStreaming && !switchingSession}}">
         <view class="avatar">
           <image class="avatar-image" src="{{botAvatar}}" mode="aspectFill" />
         </view>
@@ -82,6 +99,9 @@
           </view>
         </view>
       </view>
+
+      <!-- 底部标记，用于滚动到页面底部 -->
+      <view id="bottom" class="bottom-marker"></view>
     </view>
   </scroll-view>
 

@@ -11,6 +11,15 @@
 
   <!-- 会话列表 -->
   <view class="session-list">
+    <!-- 加载状态 - 骨架屏，只在没有数据且正在加载时显示 -->
+    <view class="loading-skeleton" wx:if="{{loading && sessions.length === 0 && !initialized}}">
+      <view class="skeleton-item" wx:for="{{[1,2,3,4,5]}}" wx:key="*this">
+        <view class="skeleton-title"></view>
+        <view class="skeleton-time"></view>
+      </view>
+    </view>
+
+    <!-- 会话列表内容 -->
     <block wx:if="{{sessions.length > 0}}">
       <view 
         class="session-item" 
@@ -30,15 +39,10 @@
     </block>
 
     <!-- 空状态 -->
-    <view class="empty-state" wx:if="{{sessions.length === 0 && !loading}}">
+    <view class="empty-state" wx:if="{{sessions.length === 0 && !loading && initialized}}">
       <image class="empty-icon" src="../../assets/images/robot-logo.png"></image>
       <view class="empty-text">还没有会话记录</view>
       <view class="empty-desc">点击上方"新会话"开始聊天</view>
-    </view>
-
-    <!-- 加载状态 -->
-    <view class="loading-state" wx:if="{{loading}}">
-      <view class="loading-text">加载中...</view>
     </view>
 
     <!-- 加载更多 -->

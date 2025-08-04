@@ -7,68 +7,122 @@
   position: relative;
 }
 
-/* 会话标题 */
-.session-header {
-  padding: 25rpx 30rpx; /* 恢复：从40rpx改回20rpx，恢复原来的标题高度 */
-  background-color: rgba(255, 255, 255, 0.9);
-  border-bottom: 1rpx solid #eee;
-  text-align: center;
-  width: 120%; /* 修改：将宽度从100%改为120%，占满整个行 */
-  box-sizing: border-box;
-  margin-left: -10%; /* 添加：向左偏移10%以居中显示 */
-}
-
-.session-title {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #333;
-  display: block;
-  width: 100%;
-}
-
-/* 暗黑风背景下的会话标题样式 */
-.container[style*="linear-gradient"] .session-header {
-  background-color: rgba(0, 0, 0, 0.8);
-  border-bottom: 1rpx solid #444;
-}
-
-.container[style*="linear-gradient"] .session-title {
-  color: #ffffff;
-}
-
-/* 科幻风和可爱风背景下的会话标题样式 */
-.container[style*="background-image"] .session-header {
-  background-color: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10rpx);
-  border-bottom: 1rpx solid rgba(255, 255, 255, 0.3);
-}
-
-/* 会话列表按钮 */
-.session-list-btn {
+/* 会话管理下拉框 */
+.session-manager {
   position: fixed;
-  top: 7rpx; /* 修改：设置为7rpx，距离顶部7rpx */
-  left: 40rpx;
+  top: 15rpx;
+  left: 20rpx; /* 向左移动，从40rpx改为20rpx */
   z-index: 1000;
-  width: 80rpx;
-  height: 80rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx; /* 减少间距，从20rpx改为10rpx */
+}
+
+.session-picker {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
   background: rgba(255, 255, 255, 0.9);
+  padding: 16rpx 24rpx;
+  border-radius: 30rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx);
+  min-width: 200rpx;
+  max-width: 400rpx;
+}
+
+.session-picker-text {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-picker-arrow {
+  font-size: 24rpx;
+  color: #666;
+  flex-shrink: 0;
+}
+
+.new-session-btn {
+  width: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  height: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  background: rgba(0, 122, 255, 0.9);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4rpx 20rpx rgba(0, 122, 255, 0.3);
   backdrop-filter: blur(10rpx);
 }
 
-.session-list-icon {
-  font-size: 36rpx;
+.new-session-icon {
+  font-size: 28rpx; /* 缩小图标，从36rpx改为28rpx */
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.delete-session-btn {
+  width: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  height: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  background: rgba(255, 59, 48, 0.9);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 20rpx rgba(255, 59, 48, 0.3);
+  backdrop-filter: blur(10rpx);
+}
+
+.delete-session-icon {
+  font-size: 28rpx; /* 缩小图标，从36rpx改为28rpx */
+  color: #ffffff;
+}
+
+/* 暗黑风背景下的会话管理样式 */
+.container[style*="linear-gradient"] .session-picker {
+  background: rgba(0, 0, 0, 0.8);
+  border: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-picker-text {
+  color: #ffffff;
+}
+
+.container[style*="linear-gradient"] .session-picker-arrow {
+  color: #ccc;
+}
+
+.container[style*="linear-gradient"] .new-session-btn {
+  background: rgba(0, 122, 255, 0.8);
+}
+
+.container[style*="linear-gradient"] .delete-session-btn {
+  background: rgba(255, 59, 48, 0.8);
+}
+
+/* 科幻风和可爱风背景下的会话管理样式 */
+.container[style*="background-image"] .session-picker {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+}
+
+.container[style*="background-image"] .new-session-btn {
+  background: rgba(0, 122, 255, 0.9);
+}
+
+.container[style*="background-image"] .delete-session-btn {
+  background: rgba(255, 59, 48, 0.9);
 }
 
 /* 背景选择器 */
 .background-selector {
   position: fixed; /* 改为固定定位，不占用文档流空间 */
-  top: 13rpx; /* 修改：从0rpx改为20rpx，与标题文字在同一行对齐 */
-  right: 40rpx;
+  top: 17rpx; /* 与会话管理按钮对齐 */
+  right: 20rpx; /* 向右移动，从40rpx改为20rpx */
   z-index: 1000; /* 提高z-index确保在最上层 */
 }
 
@@ -94,12 +148,18 @@
   color: #666;
 }
 
+/* 底部标记 */
+.bottom-marker {
+  height: 1rpx;
+  width: 100%;
+  visibility: hidden;
+}
+
 /* 聊天容器 */
 .chat-container {
   flex: 1;
-  padding: 0rpx; /* 增加左边距，向左移动聊天区域 */
+  padding: 100rpx 0rpx 20rpx 0rpx; /* 添加顶部padding，为固定定位的按钮留出空间 */
   overflow-y: auto;
-  padding-bottom: 20rpx; /* 添加底部padding，允许继续上拉20rpx */
 }
 
 .messages {

@@ -25,6 +25,8 @@ App({
       this.globalData.token = token
       // 验证token有效性并获取用户信息
       this.checkToken()
+      // 预加载缓存数据（不阻塞启动）
+      this.preloadCache()
     } else {
       // 没有token，跳转到登录页
       const pages = getCurrentPages()
@@ -36,43 +38,69 @@ App({
     }
   },
 
-  // 检查token是否有效
-  async checkToken() {
-    try {
-      const res = await wx.request({
-        url: `${this.globalData.baseUrl}/user/profile`,
-        method: 'GET',
-        header: {
-          'Authorization': `Bearer ${this.globalData.token}`
-        }
-      })
-
-      if (res.statusCode === 200 && res.data.code === 200) {
-        // 更新用户信息
-        this.globalData.userInfo = res.data.data
-        // 初始化缓存
+  // 预加载缓存数据
+  preloadCache() {
+    // 异步预加载，不阻塞应用启动
+    setTimeout(() => {
+      if (!this.globalData.cacheInitialized) {
+        console.log('开始预加载缓存...')
         this.initializeCache()
-      } else {
-        throw new Error(res.data.message || 'Token无效')
       }
-    } catch (error) {
-      console.error('Token验证失败:', error)
-      // token无效，清除存储并跳转到登录页
-      wx.removeStorageSync('token')
-      this.globalData.token = null
-      this.globalData.userInfo = null
-      this.globalData.cacheInitialized = false
-      this.globalData.sessionsCache = []
-      this.globalData.messagesCache = {}
-      this.globalData.userInfoCache = null
-      wx.redirectTo({
-        url: '/pages/login/index'
-      })
+    }, 50) // 减少延迟时间，更快开始预加载
+  },
+
+  // 预加载会话列表数据
+  preloadSessionsData() {
+    // 如果缓存已初始化且有会话数据，直接返回
+    if (this.globalData.cacheInitialized && this.globalData.sessionsCache.length > 0) {
+      return Promise.resolve(this.globalData.sessionsCache)
     }
+    
+    // 否则异步加载
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        this.loadSessionsToCache().then(resolve).catch(() => resolve([]))
+      }, 100)
+    })
+  },
+
+  // 检查token是否有效
+  checkToken() {
+    wx.request({
+      url: `${this.globalData.baseUrl}/user/profile`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${this.globalData.token}`
+      },
+      success: (res) => {
+        if (res.statusCode === 200 && res.data.code === 200) {
+          // 更新用户信息
+          this.globalData.userInfo = res.data.data
+          // 初始化缓存
+          this.initializeCache()
+        } else {
+          throw new Error(res.data.message || 'Token无效')
+        }
+      },
+      fail: (error) => {
+        console.error('Token验证失败:', error)
+        // token无效，清除存储并跳转到登录页
+        wx.removeStorageSync('token')
+        this.globalData.token = null
+        this.globalData.userInfo = null
+        this.globalData.cacheInitialized = false
+        this.globalData.sessionsCache = []
+        this.globalData.messagesCache = {}
+        this.globalData.userInfoCache = null
+        wx.redirectTo({
+          url: '/pages/login/index'
+        })
+      }
+    })
   },
 
   // 初始化缓存
-  async initializeCache() {
+  initializeCache() {
     if (this.globalData.cacheInitialized) {
       console.log('缓存已初始化，跳过')
       return
@@ -80,87 +108,144 @@ App({
 
     console.log('开始初始化缓存...')
     
-    try {
-      // 获取会话列表
-      await this.loadSessionsToCache()
-      
-      // 获取用户信息
-      await this.loadUserInfoToCache()
-      
-      // 如果有当前会话，加载其消息
-      if (this.globalData.currentSessionId) {
-        await this.loadMessagesToCache(this.globalData.currentSessionId)
+    // 并行加载缓存数据，减少等待时间
+    let sessionsCompleted = false
+    let userInfoCompleted = false
+    
+    const checkCompletion = () => {
+      if (sessionsCompleted && userInfoCompleted) {
+        this.globalData.cacheInitialized = true
+        this.globalData.lastCacheUpdate = Date.now()
+        console.log('缓存初始化完成')
       }
-      
-      this.globalData.cacheInitialized = true
-      this.globalData.lastCacheUpdate = Date.now()
-      console.log('缓存初始化完成')
-    } catch (error) {
-      console.error('缓存初始化失败:', error)
+    }
+    
+    // 加载会话列表
+    this.loadSessionsToCache().then(() => {
+      sessionsCompleted = true
+      checkCompletion()
+    }).catch(error => {
+      console.warn('会话列表缓存加载失败:', error)
+      sessionsCompleted = true
+      checkCompletion()
+    })
+    
+    // 加载用户信息
+    this.loadUserInfoToCache().then(() => {
+      userInfoCompleted = true
+      checkCompletion()
+    }).catch(error => {
+      console.warn('用户信息缓存加载失败:', error)
+      userInfoCompleted = true
+      checkCompletion()
+    })
+    
+    // 如果有当前会话，加载其消息（异步，不阻塞）
+    if (this.globalData.currentSessionId) {
+      this.loadMessagesToCache(this.globalData.currentSessionId).catch(error => {
+        console.warn('当前会话消息缓存加载失败:', error)
+      })
     }
   },
 
   // 加载会话列表到缓存
-  async loadSessionsToCache() {
-    try {
-      const res = await wx.request({
+  loadSessionsToCache() {
+    return new Promise((resolve, reject) => {
+      wx.request({
         url: `${this.globalData.baseUrl}/ai/sessions`,
         method: 'GET',
         header: {
           'Authorization': `Bearer ${this.globalData.token}`
+        },
+        success: (res) => {
+          console.log('缓存加载会话列表响应:', res)
+
+          if (res.statusCode === 200 && res.data) {
+            let sessions = []
+            
+            // 尝试不同的响应格式
+            if (res.data.data && res.data.data.sessions) {
+              // 标准格式: {message: "...", data: {sessions: [...], total: 10}}
+              sessions = res.data.data.sessions || []
+              console.log('缓存使用标准格式解析，会话数量:', sessions.length)
+            } else if (res.data.sessions) {
+              // 直接格式: {sessions: [...], total: 10}
+              sessions = res.data.sessions || []
+              console.log('缓存使用直接格式解析，会话数量:', sessions.length)
+            } else if (Array.isArray(res.data)) {
+              // 数组格式: [...]
+              sessions = res.data
+              console.log('缓存使用数组格式解析，会话数量:', sessions.length)
+            } else {
+              console.error('缓存加载不支持的响应格式:', res.data)
+              reject(new Error('响应格式不支持'))
+              return
+            }
+            
+            this.globalData.sessionsCache = sessions
+            console.log('会话列表已缓存，数量:', this.globalData.sessionsCache.length)
+            resolve(sessions)
+          } else {
+            reject(new Error(`服务器响应错误: ${res.statusCode}`))
+          }
+        },
+        fail: (error) => {
+          console.error('加载会话列表到缓存失败:', error)
+          reject(error)
         }
       })
-
-      if (res.statusCode === 200 && res.data && res.data.data) {
-        this.globalData.sessionsCache = res.data.data.sessions || []
-        console.log('会话列表已缓存，数量:', this.globalData.sessionsCache.length)
-      }
-    } catch (error) {
-      console.error('加载会话列表到缓存失败:', error)
-    }
+    })
   },
 
   // 加载用户信息到缓存
-  async loadUserInfoToCache() {
-    try {
-      const res = await wx.request({
+  loadUserInfoToCache() {
+    return new Promise((resolve, reject) => {
+      wx.request({
         url: `${this.globalData.baseUrl}/user/profile`,
         method: 'GET',
         header: {
           'Authorization': `Bearer ${this.globalData.token}`
+        },
+        success: (res) => {
+          if (res.statusCode === 200 && res.data) {
+            let userData = null
+            
+            // 尝试不同的响应格式
+            if (res.data.code === 200 && res.data.data) {
+              userData = res.data.data
+            } else if (res.data.id) {
+              userData = res.data
+            }
+            
+            if (userData) {
+              this.globalData.userInfoCache = userData
+              this.globalData.userInfo = userData
+              console.log('用户信息已缓存')
+              resolve(userData)
+            } else {
+              reject(new Error('用户数据格式不支持'))
+            }
+          } else {
+            reject(new Error(`服务器响应错误: ${res.statusCode}`))
+          }
+        },
+        fail: (error) => {
+          console.error('加载用户信息到缓存失败:', error)
+          reject(error)
         }
       })
-
-      if (res.statusCode === 200 && res.data) {
-        let userData = null
-        
-        // 尝试不同的响应格式
-        if (res.data.code === 200 && res.data.data) {
-          userData = res.data.data
-        } else if (res.data.id) {
-          userData = res.data
-        }
-        
-        if (userData) {
-          this.globalData.userInfoCache = userData
-          this.globalData.userInfo = userData
-          console.log('用户信息已缓存')
-        }
-      }
-    } catch (error) {
-      console.error('加载用户信息到缓存失败:', error)
-    }
+    })
   },
 
   // 加载指定会话的消息到缓存
-  async loadMessagesToCache(sessionId) {
+  loadMessagesToCache(sessionId) {
     if (this.globalData.messagesCache[sessionId]) {
       console.log(`会话${sessionId}的消息已缓存，跳过加载`)
-      return
+      return Promise.resolve()
     }
 
-    try {
-      const res = await wx.request({
+    return new Promise((resolve, reject) => {
+      wx.request({
         url: `${this.globalData.baseUrl}/ai/sessions/${sessionId}/messages`,
         method: 'GET',
         header: {
@@ -169,17 +254,23 @@ App({
         data: {
           page: 1,
           page_size: 100
+        },
+        success: (res) => {
+          if (res.statusCode === 200 && res.data && res.data.data) {
+            const messages = res.data.data.messages || []
+            this.globalData.messagesCache[sessionId] = messages
+            console.log(`会话${sessionId}的消息已缓存，数量:`, messages.length)
+            resolve(messages)
+          } else {
+            reject(new Error(`服务器响应错误: ${res.statusCode}`))
+          }
+        },
+        fail: (error) => {
+          console.error(`加载会话${sessionId}消息到缓存失败:`, error)
+          reject(error)
         }
       })
-
-      if (res.statusCode === 200 && res.data && res.data.data) {
-        const messages = res.data.data.messages || []
-        this.globalData.messagesCache[sessionId] = messages
-        console.log(`会话${sessionId}的消息已缓存，数量:`, messages.length)
-      }
-    } catch (error) {
-      console.error(`加载会话${sessionId}消息到缓存失败:`, error)
-    }
+    })
   },
 
   // 更新会话列表缓存

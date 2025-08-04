@@ -7,6 +7,7 @@ Page({
     inputValue: '',
     loading: false,
     scrollToMessage: '',
+    scrollTop: 0, // 添加scrollTop属性
     currentNoteId: null,
     currentNote: null,
     streamingMessage: '', // 当前正在流式输出的消息
@@ -18,7 +19,13 @@ Page({
     // 会话相关数据
     currentSessionId: null,
     currentSessionTitle: '',
-    sessionLoaded: false // 标记是否已加载会话
+    sessionLoaded: false, // 标记是否已加载会话
+    avatarLoaded: false,   // 标记头像是否已加载
+    // 会话管理相关数据
+    sessionList: [], // 会话列表
+    currentSessionIndex: 0, // 当前选中的会话索引
+    // 会话切换相关
+    switchingSession: false, // 是否正在切换会话
   },
 
   onLoad(options) {
@@ -31,6 +38,9 @@ Page({
     
     // 获取用户头像（优先使用缓存）
     this.loadUserAvatar()
+    
+    // 加载会话列表
+    this.loadSessionList()
     
     // 如果从会话列表跳转过来
     if (options.sessionId) {
@@ -58,8 +68,13 @@ Page({
     console.log('全局会话ID:', app.globalData.currentSessionId)
     console.log('会话已加载:', this.data.sessionLoaded)
     
-    // 优先使用缓存的用户信息，只有在没有头像时才刷新
-    this.loadUserAvatar()
+    // 只在头像未加载时才加载用户头像
+    if (!this.data.avatarLoaded) {
+      this.loadUserAvatar()
+    }
+    
+    // 刷新会话列表
+    this.loadSessionList()
     
     // 检查是否有全局会话ID
     if (app.globalData.currentSessionId) {
@@ -110,6 +125,12 @@ Page({
   loadUserAvatar() {
     console.log('loadUserAvatar 被调用')
     
+    // 如果头像已加载且不为空，跳过设置
+    if (this.data.avatarLoaded && this.data.userAvatar && this.data.userAvatar.trim() !== '') {
+      console.log('头像已加载，跳过设置:', this.data.userAvatar)
+      return
+    }
+    
     // 优先从缓存获取用户信息
     const cachedUserInfo = app.getUserInfoFromCache()
     if (cachedUserInfo && cachedUserInfo.avatar) {
@@ -120,7 +141,8 @@ Page({
       }
       console.log('从缓存设置头像:', avatarUrl)
       this.setData({
-        userAvatar: avatarUrl
+        userAvatar: avatarUrl,
+        avatarLoaded: true
       })
       return
     }
@@ -134,7 +156,8 @@ Page({
       }
       console.log('从全局数据设置头像:', avatarUrl)
       this.setData({
-        userAvatar: avatarUrl
+        userAvatar: avatarUrl,
+        avatarLoaded: true
       })
     } else {
       console.log('缓存和全局数据都没有头像，重新获取用户信息')
@@ -240,20 +263,23 @@ Page({
             
             console.log('最终头像URL:', avatarUrl)
             this.setData({
-              userAvatar: avatarUrl
+              userAvatar: avatarUrl,
+              avatarLoaded: true
             })
             console.log('=== 头像更新成功 ===')
           } else {
             console.log('未找到头像字段，使用默认头像')
             console.log('检查过的字段:', possibleAvatarFields)
             this.setData({
-              userAvatar: '../../assets/images/default-avatar.png'
+              userAvatar: '../../assets/images/default-avatar.png',
+              avatarLoaded: true
             })
           }
         } else {
           console.log('API响应格式不支持:', res.data)
           this.setData({
-            userAvatar: '../../assets/images/default-avatar.png'
+            userAvatar: '../../assets/images/default-avatar.png',
+            avatarLoaded: true
           })
         }
       },
@@ -261,7 +287,8 @@ Page({
         console.log('=== 网络请求失败 ===')
         console.log('错误详情:', err)
         this.setData({
-          userAvatar: '../../assets/images/default-avatar.png'
+          userAvatar: '../../assets/images/default-avatar.png',
+          avatarLoaded: true
         })
       }
     })
@@ -401,11 +428,11 @@ Page({
         content: msg.content
       }))
       console.log('转换后的消息:', pageMessages)
+      
+      // 只更新消息，不处理滚动
       this.setData({
-        messages: pageMessages
-      }, () => {
-        // 消息加载完成后，滚动到最底部
-        this.scrollToBottom()
+        messages: pageMessages,
+        sessionLoaded: true
       })
       return
     }
@@ -437,21 +464,19 @@ Page({
             content: msg.content
           }))
           console.log('转换后的消息:', pageMessages)
+          
+          // 只更新消息，不处理滚动
           this.setData({
-            messages: pageMessages
-          }, () => {
-            // 消息加载完成后，滚动到最底部
-            this.scrollToBottom()
+            messages: pageMessages,
+            sessionLoaded: true
           })
         } else {
           console.log('没有消息或响应格式错误')
           // 如果没有消息，设置为空数组并更新缓存
           app.updateMessagesCache(sessionId, [])
           this.setData({
-            messages: []
-          }, () => {
-            // 消息加载完成后，滚动到最底部
-            this.scrollToBottom()
+            messages: [],
+            sessionLoaded: true
           })
         }
       },
@@ -459,10 +484,8 @@ Page({
         console.error('加载会话消息失败:', err)
         // 请求失败时设置为空数组
         this.setData({
-          messages: []
-        }, () => {
-          // 消息加载完成后，滚动到最底部
-          this.scrollToBottom()
+          messages: [],
+          sessionLoaded: true
         })
       }
     })
@@ -488,9 +511,7 @@ Page({
             content: `我已经加载了你的笔记"${note.title}"。你可以让我：\n1. 生成笔记摘要\n2. 回答笔记相关的问题`
           })
           // 添加消息后滚动到最底部
-          setTimeout(() => {
-            this.scrollToBottom()
-          }, 100)
+          this.scrollToBottom()
         }
       }
     })
@@ -833,18 +854,26 @@ Page({
     }, 100)
   },
 
-  // 添加消息
+  // 添加消息到列表
   addMessage(message) {
     const messages = [...this.data.messages, message]
     this.setData({
-      messages,
-      scrollToMessage: `msg-${messages.length - 1}`
+      messages: messages
     })
     
-    // 同时更新缓存
+    // 保存消息到当前会话的缓存
     if (this.data.currentSessionId) {
-      app.updateMessagesCache(this.data.currentSessionId, messages)
+      const cacheMessages = messages.map((msg, idx) => ({
+        id: idx + 1,
+        role: msg.role,
+        content: msg.content,
+        created_at: new Date().toISOString()
+      }))
+      app.updateMessagesCache(this.data.currentSessionId, cacheMessages)
     }
+    
+    // 滚动到底部
+    this.scrollToBottom()
   },
 
   // 输入事件
@@ -857,25 +886,362 @@ Page({
     })
   },
 
-  // 跳转到会话列表
-  goToSessions() {
-    wx.navigateTo({
-      url: '/pages/sessions/index'
+
+
+  // 加载会话列表
+  loadSessionList() {
+    console.log('加载会话列表')
+    
+    // 优先从缓存获取会话列表
+    const cachedSessions = app.getSessionsFromCache()
+    if (cachedSessions && cachedSessions.length > 0) {
+      console.log('从缓存获取会话列表，数量:', cachedSessions.length)
+      this.setData({
+        sessionList: cachedSessions,
+        currentSessionIndex: this.findCurrentSessionIndex(cachedSessions)
+      })
+      return
+    }
+    
+    // 如果缓存中没有，从后端获取
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        page: 1,
+        page_size: 100
+      },
+      success: (res) => {
+        console.log('会话列表响应:', res)
+        if (res.statusCode === 200 && res.data) {
+          let sessions = []
+          
+          // 尝试不同的响应格式
+          if (res.data.data && res.data.data.sessions) {
+            sessions = res.data.data.sessions || []
+          } else if (res.data.sessions) {
+            sessions = res.data.sessions || []
+          } else if (Array.isArray(res.data)) {
+            sessions = res.data
+          }
+          
+          // 更新缓存
+          app.updateSessionsCache(sessions)
+          
+          this.setData({
+            sessionList: sessions,
+            currentSessionIndex: this.findCurrentSessionIndex(sessions)
+          })
+          
+          console.log('会话列表加载成功，数量:', sessions.length)
+        }
+      },
+      fail: (error) => {
+        console.error('加载会话列表失败:', error)
+      }
+    })
+  },
+
+  // 查找当前会话在列表中的索引
+  findCurrentSessionIndex(sessions) {
+    if (!this.data.currentSessionId || !sessions) return 0
+    
+    const index = sessions.findIndex(s => s.id === this.data.currentSessionId)
+    return index >= 0 ? index : 0
+  },
+
+  // 会话选择改变
+  onSessionChange(e) {
+    const index = e.detail.value
+    const selectedSession = this.data.sessionList[index]
+    
+    if (selectedSession && selectedSession.id !== this.data.currentSessionId) {
+      console.log('切换到会话:', selectedSession)
+      
+      // 保存当前会话的消息到缓存
+      if (this.data.currentSessionId && this.data.messages.length > 0) {
+        const messages = this.data.messages.map((msg, idx) => ({
+          id: idx + 1,
+          role: msg.role,
+          content: msg.content,
+          created_at: new Date().toISOString()
+        }))
+        app.updateMessagesCache(this.data.currentSessionId, messages)
+      }
+      
+      // 先加载新会话的消息，成功后再更新UI
+      this.loadSessionMessagesForSwitch(selectedSession.id, selectedSession, index)
+    }
+  },
+
+  // 专门用于会话切换的消息加载函数
+  loadSessionMessagesForSwitch(sessionId, selectedSession, index) {
+    console.log('开始加载会话消息用于切换，会话ID:', sessionId)
+    
+    // 优先从缓存获取消息
+    const cachedMessages = app.getMessagesFromCache(sessionId)
+    if (cachedMessages && cachedMessages.length > 0) {
+      console.log('从缓存获取消息用于切换，数量:', cachedMessages.length)
+      // 转换为页面消息格式
+      const pageMessages = cachedMessages.map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }))
+      
+      // 一次性更新所有数据，避免多次setData
+      this.setData({
+        currentSessionId: selectedSession.id,
+        currentSessionTitle: selectedSession.title,
+        currentSessionIndex: index,
+        messages: pageMessages,
+        sessionLoaded: true,
+        switchingSession: false
+      }, () => {
+        // 在回调中执行滚动，确保DOM更新完成
+        this.scrollToBottomSmooth()
+      })
+      return
+    }
+    
+    // 如果缓存中没有消息，从后端获取
+    console.log('缓存中没有消息，从后端获取会话消息用于切换')
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions/${sessionId}/messages`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        page: 1,
+        page_size: 100
+      },
+      success: (res) => {
+        console.log('会话消息响应:', res)
+        if (res.statusCode === 200 && res.data && res.data.data) {
+          const messages = res.data.data.messages || []
+          console.log('获取到的消息数量:', messages.length)
+          
+          // 更新缓存
+          app.updateMessagesCache(sessionId, messages)
+          
+          // 转换为页面消息格式
+          const pageMessages = messages.map(msg => ({
+            role: msg.role,
+            content: msg.content
+          }))
+          
+          // 一次性更新所有数据
+          this.setData({
+            currentSessionId: selectedSession.id,
+            currentSessionTitle: selectedSession.title,
+            currentSessionIndex: index,
+            messages: pageMessages,
+            sessionLoaded: true,
+            switchingSession: false
+          }, () => {
+            // 在回调中执行滚动
+            this.scrollToBottomSmooth()
+          })
+        } else {
+          console.log('没有消息或响应格式错误')
+          // 如果没有消息，设置为空数组并更新缓存
+          app.updateMessagesCache(sessionId, [])
+          this.setData({
+            currentSessionId: selectedSession.id,
+            currentSessionTitle: selectedSession.title,
+            currentSessionIndex: index,
+            messages: [],
+            sessionLoaded: true,
+            switchingSession: false
+          }, () => {
+            this.scrollToBottomSmooth()
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('加载会话消息失败:', err)
+        // 请求失败时设置为空数组
+        this.setData({
+          currentSessionId: selectedSession.id,
+          currentSessionTitle: selectedSession.title,
+          currentSessionIndex: index,
+          messages: [],
+          sessionLoaded: true,
+          switchingSession: false
+        }, () => {
+          this.scrollToBottomSmooth()
+        })
+      }
+    })
+  },
+
+  // 创建新会话
+  createNewSession() {
+    console.log('创建新会话')
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {},
+      success: (res) => {
+        console.log('创建会话响应:', res)
+        if (res.statusCode === 200 && res.data && res.data.data) {
+          const newSession = res.data.data
+          console.log('创建会话成功:', newSession)
+          
+          // 更新会话列表
+          const updatedSessionList = [newSession, ...this.data.sessionList]
+          this.setData({
+            sessionList: updatedSessionList,
+            currentSessionId: newSession.id,
+            currentSessionTitle: newSession.title,
+            currentSessionIndex: 0,
+            messages: [],
+            sessionLoaded: true
+          })
+          
+          // 更新缓存
+          app.updateSessionsCache(updatedSessionList)
+          
+          wx.showToast({
+            title: '新会话已创建',
+            icon: 'success'
+          })
+        } else {
+          console.error('创建会话失败:', res)
+          wx.showToast({
+            title: '创建失败',
+            icon: 'error'
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('创建会话网络错误:', err)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'error'
+        })
+      }
+    })
+  },
+
+  // 删除会话按钮点击
+  onDeleteSession() {
+    const currentSession = this.data.sessionList[this.data.currentSessionIndex]
+    if (!currentSession) return
+    
+    console.log('删除会话:', currentSession)
+    
+    wx.showModal({
+      title: '删除会话',
+      content: `确定要删除会话"${currentSession.title}"吗？删除后无法恢复。`,
+      confirmText: '删除',
+      confirmColor: '#ff3b30',
+      success: (res) => {
+        if (res.confirm) {
+          this.deleteSession(currentSession.id)
+        }
+      }
+    })
+  },
+
+  // 删除会话
+  deleteSession(sessionId) {
+    console.log('删除会话:', sessionId)
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions/${sessionId}`,
+      method: 'DELETE',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        console.log('删除会话响应:', res)
+        if (res.statusCode === 200) {
+          console.log('删除会话成功')
+          
+          // 从会话列表中移除
+          const updatedSessionList = this.data.sessionList.filter(s => s.id !== sessionId)
+          
+          // 更新缓存
+          app.updateSessionsCache(updatedSessionList)
+          
+          // 如果删除的是当前会话，切换到其他会话
+          if (sessionId === this.data.currentSessionId) {
+            if (updatedSessionList.length > 0) {
+              // 切换到第一个会话
+              const firstSession = updatedSessionList[0]
+              this.setData({
+                sessionList: updatedSessionList,
+                currentSessionId: firstSession.id,
+                currentSessionTitle: firstSession.title,
+                currentSessionIndex: 0,
+                messages: [],
+                sessionLoaded: false
+              })
+              // 加载新会话的消息
+              this.loadSessionMessages(firstSession.id)
+            } else {
+              // 如果没有会话了，创建新会话
+              this.createNewSession()
+              return
+            }
+          } else {
+            // 更新当前会话索引
+            const newIndex = this.findCurrentSessionIndex(updatedSessionList)
+            this.setData({
+              sessionList: updatedSessionList,
+              currentSessionIndex: newIndex
+            })
+          }
+          
+          // 清除被删除会话的消息缓存
+          app.globalData.messagesCache[sessionId] = null
+          
+          wx.showToast({
+            title: '删除成功',
+            icon: 'success'
+          })
+        } else {
+          console.error('删除会话失败:', res)
+          wx.showToast({
+            title: '删除失败',
+            icon: 'error'
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('删除会话网络错误:', err)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'error'
+        })
+      }
     })
   },
 
 
+  // 平滑滚动到最底部
+  scrollToBottomSmooth() {
+    // 直接滚动到底部，减少延迟
+    this.setData({
+      scrollTop: 999999
+    })
+  },
 
-  // 滚动到最底部
+  // 滚动到最底部（保留原有函数用于其他地方）
   scrollToBottom() {
-    // 使用setTimeout确保DOM更新完成后再滚动
-    setTimeout(() => {
-      if (this.data.messages.length > 0) {
-        this.setData({
-          scrollToMessage: `msg-${this.data.messages.length - 1}`
-        })
-      }
-    }, 100)
+    // 直接滚动到底部，减少延迟
+    this.setData({
+      scrollTop: 999999
+    })
   },
 
   // 上拉加载更多历史消息

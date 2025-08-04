@@ -74,6 +74,49 @@
   color: #ccc;
 }
 
+/* 骨架屏样式 */
+.loading-skeleton {
+  padding: 20rpx;
+}
+
+.skeleton-item {
+  display: flex;
+  flex-direction: column;
+  padding: 30rpx;
+  margin: 0 20rpx 20rpx;
+  background-color: #fff;
+  border-radius: 12rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.1);
+}
+
+.skeleton-title {
+  height: 32rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+  border-radius: 4rpx;
+  margin-bottom: 16rpx;
+  width: 80%;
+}
+
+.skeleton-time {
+  height: 24rpx;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+  border-radius: 4rpx;
+  width: 40%;
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 /* 空状态 */
 .empty-state {
   display: flex;
@@ -101,38 +144,18 @@
   color: #999;
 }
 
-/* 加载状态 */
-.loading-state {
-  display: flex;
-  justify-content: center;
-  padding: 40rpx;
-}
-
-.loading-text {
-  font-size: 28rpx;
-  color: #999;
-}
-
 /* 加载更多 */
 .load-more {
-  display: flex;
-  justify-content: center;
+  text-align: center;
   padding: 40rpx;
-}
-
-.load-more text {
-  font-size: 28rpx;
   color: #999;
+  font-size: 28rpx;
 }
 
 /* 没有更多 */
 .no-more {
-  display: flex;
-  justify-content: center;
+  text-align: center;
   padding: 40rpx;
-}
-
-.no-more text {
+  color: #999;
   font-size: 28rpx;
-  color: #ccc;
 } 
