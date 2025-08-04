@@ -63,7 +63,7 @@ func main() {
 	categoryHandler := api.NewCategoryHandler(categoryService)
 	uploadHandler := api.NewUploadHandler(uploadService)
 	chatSessionHandler := api.NewChatSessionHandler(chatSessionService)
-	ttsHandler := api.NewTTSHandler(noteService)
+	ttsHandler := api.NewTTSHandler(ttsService, noteService)
 
 	// 设置路由
 	r := gin.Default()

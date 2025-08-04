@@ -171,7 +171,22 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 	// 立即将向量生成任务加入队列，不等待执行
 	s.queueVectorTask(note.ID, userID, "create")
 
-	// 注意：从链接导入的笔记不生成TTS播客，因为导入时已经处理了音频
+	// 自动生成播客（使用默认音色）
+	// 构建要转换的文本（标题 + 内容）
+	text := note.Title
+	if note.Content != "" {
+		if text != "" {
+			text += "。"
+		}
+		text += note.Content
+	}
+
+	if text != "" {
+		// 使用默认音色生成播客
+		defaultVoice := "Ethan" // 默认使用男声
+		s.ttsService.QueuePodcastGeneration(note.ID, userID, text, defaultVoice)
+		fmt.Printf("自动生成播客任务已加入队列: 笔记ID=%d, 音色=%s\n", note.ID, defaultVoice)
+	}
 
 	return note, nil
 }
@@ -260,7 +275,24 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 	// 立即将向量更新任务加入队列，不等待执行
 	s.queueVectorTask(noteID, userID, "update")
 
-	// 注意：从链接导入的笔记更新时不重新生成TTS播客，因为导入时已经处理了音频
+	// 如果内容发生变化，自动重新生成播客
+	if titleChanged || contentChanged {
+		// 构建要转换的文本（标题 + 内容）
+		text := req.Title
+		if req.Content != "" {
+			if text != "" {
+				text += "。"
+			}
+			text += req.Content
+		}
+
+		if text != "" {
+			// 使用默认音色重新生成播客
+			defaultVoice := "Ethan" // 默认使用男声
+			s.ttsService.QueuePodcastGeneration(noteID, userID, text, defaultVoice)
+			fmt.Printf("自动重新生成播客任务已加入队列: 笔记ID=%d, 音色=%s\n", noteID, defaultVoice)
+		}
+	}
 
 	return nil
 }
@@ -519,6 +551,23 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 
 	// 异步生成向量
 	s.queueVectorTask(note.ID, userID, "create")
+
+	// 自动生成播客（使用默认音色）
+	// 构建要转换的文本（标题 + 内容）
+	text := note.Title
+	if note.Content != "" {
+		if text != "" {
+			text += "。"
+		}
+		text += note.Content
+	}
+
+	if text != "" {
+		// 使用默认音色生成播客
+		defaultVoice := "Ethan" // 默认使用男声
+		s.ttsService.QueuePodcastGeneration(note.ID, userID, text, defaultVoice)
+		fmt.Printf("从链接导入自动生成播客任务已加入队列: 笔记ID=%d, 音色=%s\n", note.ID, defaultVoice)
+	}
 
 	return note, nil
 }

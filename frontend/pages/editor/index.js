@@ -29,7 +29,12 @@ Page({
     recordingText: '点击开始录音',
     // 播客相关状态
     showPodcastModal: false,
-    selectedVoice: 'Ethan'
+    selectedVoice: 'Ethan',
+    // 音频播放相关状态
+    isAudioPlaying: false,
+    currentAudioContext: null,
+    showAudioControlModal: false,
+    currentAudioPath: ''
   },
 
   // 添加一个标记来避免重复提示
@@ -917,6 +922,17 @@ Page({
       this.recorderManager.stop()
     }
     
+    // 清理音频上下文
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
+      this.setData({
+        currentAudioContext: null,
+        currentAudioPath: '',
+        isAudioPlaying: false
+      })
+    }
+    
     // 页面卸载时的清理工作
     // 如果有未保存的修改且未设置跳过标记，提示用户
     if (this.data.isContentChanged && !this.skipSaveCheck) {
@@ -1169,22 +1185,8 @@ Page({
             // 播客已生成完成
             const audioPath = data.audio_path
             
-            // 显示操作选择
-            wx.showActionSheet({
-              itemList: ['播放音频', '下载音频'],
-              success: (res) => {
-                if (res.tapIndex === 0) {
-                  // 播放音频
-                  this.playAudio(audioPath)
-                } else if (res.tapIndex === 1) {
-                  // 下载音频
-                  this.downloadAudio(audioPath)
-                }
-              },
-              fail: (err) => {
-                console.log('用户取消操作')
-              }
-            })
+            // 直接播放音频并显示控制界面
+            this.playAudioWithControl(audioPath)
           } else if (data.status === 'generating') {
             // 播客正在生成中
             wx.showModal({
@@ -1222,8 +1224,38 @@ Page({
     })
   },
 
+  // 播放音频并显示控制界面
+  playAudioWithControl(audioPath) {
+    // 设置当前音频路径并显示控制弹窗
+    this.setData({
+      currentAudioPath: audioPath,
+      showAudioControlModal: true
+    })
+    
+    // 开始播放
+    this.playAudio(audioPath)
+  },
+
   // 播放音频
-  playAudio(audioPath) {
+  playAudio(e) {
+    // 从事件中获取音频路径，如果没有则使用传入的参数
+    let audioPath = e
+    if (e && e.currentTarget && e.currentTarget.dataset) {
+      audioPath = e.currentTarget.dataset.audioPath
+    }
+    
+    // 如果当前正在播放，则暂停
+    if (this.data.isAudioPlaying && this.data.currentAudioContext) {
+      this.pauseAudio()
+      return
+    }
+
+    // 如果当前有音频上下文且已暂停，且是同一个音频文件，则继续播放
+    if (this.data.currentAudioContext && !this.data.isAudioPlaying && this.data.currentAudioPath === audioPath) {
+      this.data.currentAudioContext.play()
+      return
+    }
+
     // 修复URL路径：使用根路径而不是API路径来访问静态文件
     const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
     const audioUrl = `${baseUrl}/uploads/${audioPath}`
@@ -1234,8 +1266,17 @@ Page({
     const audioContext = wx.createInnerAudioContext()
     audioContext.src = audioUrl
     
+    // 设置当前音频路径
+    this.setData({
+      currentAudioPath: audioPath
+    })
+    
     audioContext.onPlay(() => {
       console.log('开始播放音频')
+      this.setData({
+        isAudioPlaying: true,
+        currentAudioContext: audioContext
+      })
       wx.showToast({
         title: '开始播放',
         icon: 'success',
@@ -1243,8 +1284,26 @@ Page({
       })
     })
     
+    audioContext.onPause(() => {
+      console.log('音频暂停')
+      this.setData({
+        isAudioPlaying: false
+      })
+      wx.showToast({
+        title: '已暂停',
+        icon: 'success',
+        duration: 1000
+      })
+    })
+    
     audioContext.onEnded(() => {
       console.log('音频播放结束')
+      this.setData({
+        isAudioPlaying: false,
+        currentAudioContext: null,
+        currentAudioPath: '',
+        showAudioControlModal: false
+      })
       wx.showToast({
         title: '播放完成',
         icon: 'success',
@@ -1254,6 +1313,12 @@ Page({
     
     audioContext.onError((res) => {
       console.error('音频播放错误:', res)
+      this.setData({
+        isAudioPlaying: false,
+        currentAudioContext: null,
+        currentAudioPath: '',
+        showAudioControlModal: false
+      })
       wx.showToast({
         title: '音频播放失败',
         icon: 'none'
@@ -1263,8 +1328,44 @@ Page({
     audioContext.play()
   },
 
+  // 暂停音频
+  pauseAudio() {
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.pause()
+      this.setData({
+        isAudioPlaying: false
+      })
+    }
+  },
+
+  // 停止音频
+  stopAudio() {
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.stop()
+      this.setData({
+        isAudioPlaying: false,
+        currentAudioContext: null,
+        currentAudioPath: '',
+        showAudioControlModal: false
+      })
+    }
+  },
+
+  // 隐藏音频控制弹窗
+  hideAudioControlModal() {
+    this.setData({
+      showAudioControlModal: false
+    })
+  },
+
   // 下载音频文件
-  downloadAudio(audioPath) {
+  downloadAudio(e) {
+    // 从事件中获取音频路径，如果没有则使用传入的参数
+    let audioPath = e
+    if (e && e.currentTarget && e.currentTarget.dataset) {
+      audioPath = e.currentTarget.dataset.audioPath
+    }
+    
     const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
     const audioUrl = `${baseUrl}/uploads/${audioPath}`
     

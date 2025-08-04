@@ -84,7 +84,7 @@
             bindinput="onContentInput"
             maxlength="-1"
             auto-height="true"
-            style="min-height: 500px;"
+            style="min-height: 600px;"
           />
         </view>
       </scroll-view>
@@ -189,7 +189,7 @@
 
   <!-- 生成播客弹窗 -->
   <view class="modal {{showPodcastModal ? 'show' : ''}}">
-    <view class="modal-content">
+    <view class="modal-content podcast-modal">
       <view class="modal-title">生成播客</view>
       <view class="modal-message">选择音色，将当前笔记转换为语音</view>
       <view class="voice-selection">
@@ -205,6 +205,35 @@
       <view class="modal-buttons">
         <button class="btn cancel" bindtap="hidePodcastModal">取消</button>
         <button class="btn confirm" bindtap="confirmGeneratePodcast">生成</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 音频控制弹窗 -->
+  <view class="modal {{showAudioControlModal ? 'show' : ''}}">
+    <view class="modal-content audio-control-modal">
+      <view class="modal-title">音频播放</view>
+      <view class="audio-control-content">
+        <view class="audio-status">
+          <text class="status-text">{{isAudioPlaying ? '正在播放' : '已暂停'}}</text>
+        </view>
+        <view class="audio-controls">
+          <view class="control-btn {{isAudioPlaying ? 'pause' : 'play'}}" bindtap="playAudio" data-audio-path="{{currentAudioPath}}">
+            <text class="control-icon">{{isAudioPlaying ? '⏸️' : '▶️'}}</text>
+            <text class="control-text">{{isAudioPlaying ? '暂停' : '播放'}}</text>
+          </view>
+          <view class="control-btn stop" bindtap="stopAudio">
+            <text class="control-icon">⏹️</text>
+            <text class="control-text">退出</text>
+          </view>
+          <view class="control-btn download" bindtap="downloadAudio" data-audio-path="{{currentAudioPath}}">
+            <text class="control-icon">⬇️</text>
+            <text class="control-text">下载</text>
+          </view>
+        </view>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hideAudioControlModal">关闭</button>
       </view>
     </view>
   </view>

@@ -14,9 +14,9 @@ type TTSHandler struct {
 	noteService *service.NoteService
 }
 
-func NewTTSHandler(noteService *service.NoteService) *TTSHandler {
+func NewTTSHandler(ttsService *service.TTSService, noteService *service.NoteService) *TTSHandler {
 	return &TTSHandler{
-		ttsService:  &service.TTSService{},
+		ttsService:  ttsService,
 		noteService: noteService,
 	}
 }
