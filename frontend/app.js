@@ -40,7 +40,7 @@ App({
   async checkToken() {
     try {
       const res = await wx.request({
-        url: `${this.globalData.baseUrl}/user/info`,
+        url: `${this.globalData.baseUrl}/user/profile`,
         method: 'GET',
         header: {
           'Authorization': `Bearer ${this.globalData.token}`

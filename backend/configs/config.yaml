@@ -26,6 +26,21 @@ bilibili:
   max_concurrency: 3           # 最大并发数
   timeout: 60                  # 请求超时时间(秒)
 
+# TTS配置
+tts:
+  provider: aliyun
+  aliyun:
+    baseUrl: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+    apiKey: sk-3524630cfbd643b6b76eb35c46090998
+    model: qwen-tts
+    voices:
+      - name: "Ethan"
+        value: "Ethan"
+        description: "男声"
+      - name: "Serena"
+        value: "Serena"
+        description: "女声"
+
 jwt:
   secret: your-secret-key
   expire: 7200 # token过期时间（秒）

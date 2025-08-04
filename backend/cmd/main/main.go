@@ -62,6 +62,7 @@ func main() {
 	categoryHandler := api.NewCategoryHandler(categoryService)
 	uploadHandler := api.NewUploadHandler(uploadService)
 	chatSessionHandler := api.NewChatSessionHandler(chatSessionService)
+	ttsHandler := api.NewTTSHandler(noteService)
 
 	// 设置路由
 	r := gin.Default()
@@ -141,6 +142,10 @@ func main() {
 			// 文件上传相关
 			auth.POST("/upload/image", uploadHandler.UploadImage)
 			auth.POST("/upload/audio", uploadHandler.UploadAudio)
+
+			// TTS相关
+			auth.GET("/tts/voices", ttsHandler.GetVoices)
+			auth.POST("/tts/generate", ttsHandler.GenerateSpeech)
 		}
 	}
 

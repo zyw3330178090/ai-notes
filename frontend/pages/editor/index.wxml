@@ -128,6 +128,10 @@
         <text class="feature-item-icon">✨</text>
         <text class="feature-item-text">AI润色</text>
       </view>
+      <view class="feature-item" bindtap="onGeneratePodcast">
+        <text class="feature-item-icon">🎙️</text>
+        <text class="feature-item-text">生成播客</text>
+      </view>
     </view>
   </view>
 
@@ -179,6 +183,28 @@
       <view class="modal-buttons">
         <button class="btn cancel" bindtap="stopRecording" wx:if="{{isRecording}}">停止录音</button>
         <button class="btn cancel" bindtap="hideRecordingModal" wx:else>取消</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 生成播客弹窗 -->
+  <view class="modal {{showPodcastModal ? 'show' : ''}}">
+    <view class="modal-content">
+      <view class="modal-title">生成播客</view>
+      <view class="modal-message">选择音色，将当前笔记转换为语音</view>
+      <view class="voice-selection">
+        <view class="voice-option {{selectedVoice === 'Ethan' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Ethan">
+          <text class="voice-icon">👨</text>
+          <text class="voice-name">Ethan (男声)</text>
+        </view>
+        <view class="voice-option {{selectedVoice === 'Serena' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Serena">
+          <text class="voice-icon">👩</text>
+          <text class="voice-name">Serena (女声)</text>
+        </view>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hidePodcastModal">取消</button>
+        <button class="btn confirm" bindtap="confirmGeneratePodcast">生成</button>
       </view>
     </view>
   </view>

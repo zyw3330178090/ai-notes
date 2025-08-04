@@ -24,7 +24,10 @@ Page({
     recordingDuration: 0,
     recordingTimer: null,
     showRecordingModal: false,
-    recordingText: '点击开始录音'
+    recordingText: '点击开始录音',
+    // 播客相关状态
+    showPodcastModal: false,
+    selectedVoice: 'Ethan'
   },
 
   // 添加一个标记来避免重复提示
@@ -1098,5 +1101,189 @@ Page({
     ]
     
     return supportedPatterns.some(pattern => pattern.test(url))
+  },
+
+  // 生成播客相关方法
+  onGeneratePodcast() {
+    const { note } = this.data
+    if (!note.title && !note.content) {
+      wx.showToast({
+        title: '请先输入标题或内容',
+        icon: 'none'
+      })
+      return
+    }
+
+    this.setData({
+      showPodcastModal: true,
+      showFeaturePanel: false
+    })
+  },
+
+  selectVoice(e) {
+    const voice = e.currentTarget.dataset.voice
+    this.setData({
+      selectedVoice: voice
+    })
+  },
+
+  hidePodcastModal() {
+    this.setData({
+      showPodcastModal: false
+    })
+  },
+
+  confirmGeneratePodcast() {
+    const { note, selectedVoice } = this.data
+    
+    if (!note.id) {
+      wx.showToast({
+        title: '请先保存笔记',
+        icon: 'none'
+      })
+      return
+    }
+
+    this.setData({
+      loading: true,
+      loadingText: '正在生成播客...',
+      showPodcastModal: false
+    })
+
+    // 调用后端API生成播客
+    wx.request({
+      url: `${app.globalData.baseUrl}/tts/generate`,
+      method: 'POST',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      data: {
+        note_id: note.id,
+        voice: selectedVoice
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const audioPath = res.data.data.audio_path
+          
+          // 显示操作选择
+          wx.showActionSheet({
+            itemList: ['播放音频', '下载音频'],
+            success: (res) => {
+              if (res.tapIndex === 0) {
+                // 播放音频
+                this.playAudio(audioPath)
+              } else if (res.tapIndex === 1) {
+                // 下载音频
+                this.downloadAudio(audioPath)
+              }
+            },
+            fail: (err) => {
+              console.log('用户取消操作')
+            }
+          })
+        } else {
+          wx.showToast({
+            title: res.data.error || '生成播客失败',
+            icon: 'none'
+          })
+        }
+      },
+      fail: (error) => {
+        console.error('生成播客失败:', error)
+        wx.showToast({
+          title: '网络错误，生成失败',
+          icon: 'none'
+        })
+      },
+      complete: () => {
+        this.setData({
+          loading: false,
+          loadingText: ''
+        })
+      }
+    })
+  },
+
+  // 播放音频
+  playAudio(audioPath) {
+    // 修复URL路径：使用根路径而不是API路径来访问静态文件
+    const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
+    const audioUrl = `${baseUrl}/uploads/${audioPath}`
+    
+    console.log('播放音频URL:', audioUrl)
+    
+    // 创建音频上下文
+    const audioContext = wx.createInnerAudioContext()
+    audioContext.src = audioUrl
+    
+    audioContext.onPlay(() => {
+      console.log('开始播放音频')
+      wx.showToast({
+        title: '开始播放',
+        icon: 'success',
+        duration: 1000
+      })
+    })
+    
+    audioContext.onEnded(() => {
+      console.log('音频播放结束')
+      wx.showToast({
+        title: '播放完成',
+        icon: 'success',
+        duration: 1000
+      })
+    })
+    
+    audioContext.onError((res) => {
+      console.error('音频播放错误:', res)
+      wx.showToast({
+        title: '音频播放失败',
+        icon: 'none'
+      })
+    })
+    
+    audioContext.play()
+  },
+
+  // 下载音频文件
+  downloadAudio(audioPath) {
+    const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
+    const audioUrl = `${baseUrl}/uploads/${audioPath}`
+    
+    console.log('下载音频URL:', audioUrl)
+    
+    wx.downloadFile({
+      url: audioUrl,
+      success: (res) => {
+        if (res.statusCode === 200) {
+          // 保存到相册或文件系统
+          wx.saveFile({
+            tempFilePath: res.tempFilePath,
+            success: (saveRes) => {
+              wx.showToast({
+                title: '下载成功',
+                icon: 'success'
+              })
+              console.log('文件保存路径:', saveRes.savedFilePath)
+            },
+            fail: (err) => {
+              console.error('保存文件失败:', err)
+              wx.showToast({
+                title: '保存失败',
+                icon: 'none'
+              })
+            }
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('下载失败:', err)
+        wx.showToast({
+          title: '下载失败',
+          icon: 'none'
+        })
+      }
+    })
   }
 })

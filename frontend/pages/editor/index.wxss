@@ -465,4 +465,35 @@
     transform: scale(1);
     box-shadow: 0 0 0 0 rgba(255, 59, 48, 0);
   }
+}
+
+/* 播客弹窗样式 */
+.voice-selection {
+  margin: 30rpx 0;
+}
+
+.voice-option {
+  display: flex;
+  align-items: center;
+  padding: 20rpx;
+  border: 2rpx solid #ddd;
+  border-radius: 8rpx;
+  margin-bottom: 20rpx;
+  transition: all 0.3s ease;
+}
+
+.voice-option.selected {
+  border-color: #007aff;
+  background: #f0f8ff;
+}
+
+.voice-icon {
+  font-size: 40rpx;
+  margin-right: 20rpx;
+}
+
+.voice-name {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
 } 
