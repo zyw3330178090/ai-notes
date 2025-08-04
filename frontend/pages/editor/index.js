@@ -1164,24 +1164,42 @@ Page({
       },
       success: (res) => {
         if (res.statusCode === 200) {
-          const audioPath = res.data.data.audio_path
+          const data = res.data.data
           
-          // 显示操作选择
-          wx.showActionSheet({
-            itemList: ['播放音频', '下载音频'],
-            success: (res) => {
-              if (res.tapIndex === 0) {
-                // 播放音频
-                this.playAudio(audioPath)
-              } else if (res.tapIndex === 1) {
-                // 下载音频
-                this.downloadAudio(audioPath)
+          if (data.status === 'ready') {
+            // 播客已生成完成
+            const audioPath = data.audio_path
+            
+            // 显示操作选择
+            wx.showActionSheet({
+              itemList: ['播放音频', '下载音频'],
+              success: (res) => {
+                if (res.tapIndex === 0) {
+                  // 播放音频
+                  this.playAudio(audioPath)
+                } else if (res.tapIndex === 1) {
+                  // 下载音频
+                  this.downloadAudio(audioPath)
+                }
+              },
+              fail: (err) => {
+                console.log('用户取消操作')
               }
-            },
-            fail: (err) => {
-              console.log('用户取消操作')
-            }
-          })
+            })
+          } else if (data.status === 'generating') {
+            // 播客正在生成中
+            wx.showModal({
+              title: '播客生成中',
+              content: data.message || '播客正在生成中，请稍后重试',
+              showCancel: false,
+              confirmText: '确定'
+            })
+          } else {
+            wx.showToast({
+              title: '未知状态',
+              icon: 'none'
+            })
+          }
         } else {
           wx.showToast({
             title: res.data.error || '生成播客失败',

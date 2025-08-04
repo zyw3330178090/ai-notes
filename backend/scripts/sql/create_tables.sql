@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS `notes` (
   `category_id` int DEFAULT NULL COMMENT '分类ID',
   `title` varchar(200) NOT NULL COMMENT '笔记标题',
   `content` longtext COMMENT '笔记内容',
+  `summary` text COMMENT '笔记摘要',
+  `podcast_url` varchar(500) DEFAULT NULL COMMENT '播客音频文件URL',
+  `podcast_voice` varchar(50) DEFAULT NULL COMMENT '播客使用的音色',
+  `podcast_generated_at` timestamp NULL DEFAULT NULL COMMENT '播客生成时间',
   `deleted_at` timestamp NULL DEFAULT NULL COMMENT '删除时间（软删除）',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -47,6 +51,7 @@ CREATE TABLE IF NOT EXISTS `notes` (
   KEY `idx_deleted_at` (`deleted_at`),
   KEY `idx_created_at` (`created_at`),
   KEY `idx_updated_at` (`updated_at`),
+  KEY `idx_podcast_url` (`podcast_url`),
   FULLTEXT KEY `ft_title_content` (`title`,`content`) WITH PARSER ngram,
   CONSTRAINT `fk_notes_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_notes_category_id` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL

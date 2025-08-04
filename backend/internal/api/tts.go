@@ -58,10 +58,7 @@ func (h *TTSHandler) GenerateSpeech(c *gin.Context) {
 	// 获取音色
 	voice := c.PostForm("voice")
 	if voice == "" {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "音色不能为空",
-		})
-		return
+		voice = "zh-CN-XiaoxiaoNeural" // 默认音色
 	}
 
 	// 获取当前用户ID
@@ -73,44 +70,32 @@ func (h *TTSHandler) GenerateSpeech(c *gin.Context) {
 		return
 	}
 
-	// 获取笔记内容
-	note, err := h.noteService.GetNoteByID(userID.(uint), uint(noteID))
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "笔记不存在",
-		})
-		return
-	}
-
-	// 构建要转换的文本（标题 + 内容）
-	text := note.Title
-	if note.Content != "" {
-		if text != "" {
-			text += "。"
-		}
-		text += note.Content
-	}
-
-	if text == "" {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "笔记内容为空，无法生成语音",
-		})
-		return
-	}
-
-	// 生成语音文件
-	audioPath, err := h.ttsService.GenerateSpeech(text, voice)
+	// 尝试获取已有的播客
+	podcastURL, err := h.noteService.GetPodcast(userID.(uint), uint(noteID), voice)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "生成语音失败: " + err.Error(),
+			"error": "获取播客失败: " + err.Error(),
 		})
 		return
 	}
 
+	// 如果播客URL为空，说明正在生成中
+	if podcastURL == "" {
+		c.JSON(http.StatusOK, gin.H{
+			"data": gin.H{
+				"status":  "generating",
+				"message": "播客正在生成中，请稍后重试",
+				"voice":   voice,
+			},
+		})
+		return
+	}
+
+	// 返回已有的播客
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"audio_path": audioPath,
-			"text":       text,
+			"status":     "ready",
+			"audio_path": podcastURL,
 			"voice":      voice,
 		},
 	})

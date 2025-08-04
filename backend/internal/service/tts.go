@@ -8,12 +8,30 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"ainotes/internal/config"
+	"ainotes/internal/model"
+
+	"gorm.io/gorm"
 )
 
-type TTSService struct{}
+type TTSService struct {
+	// 播客生成队列
+	podcastQueue chan PodcastTask
+	workerWg     sync.WaitGroup
+	stopChan     chan struct{}
+	db           *gorm.DB // 直接使用数据库连接
+}
+
+// PodcastTask 播客生成任务
+type PodcastTask struct {
+	NoteID uint
+	UserID uint
+	Voice  string
+	Text   string
+}
 
 type TTSRequest struct {
 	Model string `json:"model"`
@@ -39,6 +57,101 @@ type TTSVoice struct {
 	Name        string `json:"name"`
 	Value       string `json:"value"`
 	Description string `json:"description"`
+}
+
+// NewTTSService 创建TTS服务实例
+func NewTTSService(db *gorm.DB) *TTSService {
+	service := &TTSService{
+		podcastQueue: make(chan PodcastTask, 50),
+		stopChan:     make(chan struct{}),
+		db:           db,
+	}
+
+	// 启动播客生成工作协程
+	service.startPodcastWorkers(2)
+
+	return service
+}
+
+// startPodcastWorkers 启动播客生成工作协程
+func (s *TTSService) startPodcastWorkers(workerCount int) {
+	for i := 0; i < workerCount; i++ {
+		s.workerWg.Add(1)
+		go s.podcastWorker(i)
+	}
+}
+
+// podcastWorker 播客生成工作协程
+func (s *TTSService) podcastWorker(workerID int) {
+	defer s.workerWg.Done()
+
+	for {
+		select {
+		case task := <-s.podcastQueue:
+			s.processPodcastTask(task, workerID)
+		case <-s.stopChan:
+			return
+		}
+	}
+}
+
+// processPodcastTask 处理播客生成任务
+func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
+	fmt.Printf("[Worker %d] 开始生成播客: 笔记ID=%d, 用户ID=%d, 音色=%s\n",
+		workerID, task.NoteID, task.UserID, task.Voice)
+
+	// 生成语音文件
+	audioPath, err := s.GenerateSpeech(task.Text, task.Voice)
+	if err != nil {
+		fmt.Printf("[Worker %d] 播客生成失败: 笔记ID=%d, 错误=%v\n",
+			workerID, task.NoteID, err)
+		return
+	}
+
+	// 更新数据库中的播客信息
+	if err := s.updatePodcastInfo(task.NoteID, audioPath, task.Voice); err != nil {
+		fmt.Printf("[Worker %d] 更新播客信息失败: 笔记ID=%d, 错误=%v\n",
+			workerID, task.NoteID, err)
+		return
+	}
+
+	fmt.Printf("[Worker %d] 播客生成成功: 笔记ID=%d, 路径=%s\n",
+		workerID, task.NoteID, audioPath)
+}
+
+// updatePodcastInfo 更新播客信息到数据库
+func (s *TTSService) updatePodcastInfo(noteID uint, audioPath, voice string) error {
+	now := time.Now()
+	updateData := map[string]interface{}{
+		"podcast_url":          audioPath,
+		"podcast_voice":        voice,
+		"podcast_generated_at": &now,
+	}
+
+	return s.db.Model(&model.Note{}).Where("id = ?", noteID).Updates(updateData).Error
+}
+
+// QueuePodcastGeneration 将播客生成任务加入队列
+func (s *TTSService) QueuePodcastGeneration(noteID, userID uint, text, voice string) {
+	select {
+	case s.podcastQueue <- PodcastTask{
+		NoteID: noteID,
+		UserID: userID,
+		Voice:  voice,
+		Text:   text,
+	}:
+		fmt.Printf("播客生成任务已加入队列: 笔记ID=%d, 音色=%s\n", noteID, voice)
+	default:
+		// 队列已满，记录警告
+		fmt.Printf("警告: 播客生成队列已满，任务被丢弃: 笔记ID=%d\n", noteID)
+	}
+}
+
+// Stop 停止服务
+func (s *TTSService) Stop() {
+	close(s.stopChan)
+	s.workerWg.Wait()
+	fmt.Println("TTS服务已停止")
 }
 
 // 获取可用的音色列表
