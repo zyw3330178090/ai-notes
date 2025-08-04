@@ -10,7 +10,7 @@
       bindchange="onSessionChange"
     >
       <view class="session-picker">
-        <text class="session-picker-text">{{currentSessionTitle || '选择会话'}}</text>
+        <text class="session-picker-text">{{currentSessionTitle || '新对话'}}</text>
         <text class="session-picker-arrow">▼</text>
       </view>
     </picker>

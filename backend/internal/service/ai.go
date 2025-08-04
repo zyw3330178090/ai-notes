@@ -128,6 +128,35 @@ func (s *AIService) Chat(messages []ChatMessage) (string, error) {
 	return response.Choices[0].Message.Content, nil
 }
 
+// GenerateSessionTitle 根据用户第一条消息生成会话标题
+func (s *AIService) GenerateSessionTitle(userMessage string) (string, error) {
+	messages := []ChatMessage{
+		{
+			Role:    "system",
+			Content: "你是一个专业的会话标题生成助手。请根据用户的第一条消息生成一个简洁、准确的会话标题。标题应该：1. 不超过15个字 2. 准确反映对话主题 3. 简洁明了 4. 不要包含时间、日期等无关信息。直接返回标题，不要包含任何其他文字。",
+		},
+		{
+			Role:    "user",
+			Content: userMessage,
+		},
+	}
+
+	response, err := s.chatCompletion(messages, 0.3, 50)
+	if err != nil {
+		return "", err
+	}
+
+	if len(response.Choices) == 0 {
+		return "", errors.New("no title generated")
+	}
+
+	title := strings.TrimSpace(response.Choices[0].Message.Content)
+	// 移除可能的引号
+	title = strings.Trim(title, `"'`)
+	
+	return title, nil
+}
+
 // ClassifyIntent 用专门的分类模型分类用户意图
 func (s *AIService) ClassifyIntent(userMessage string) (string, error) {
 	// 直接使用用户问题作为提示词

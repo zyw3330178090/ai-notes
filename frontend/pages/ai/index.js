@@ -68,6 +68,9 @@ Page({
     console.log('全局会话ID:', app.globalData.currentSessionId)
     console.log('会话已加载:', this.data.sessionLoaded)
     
+    // 检查是否需要刷新头像（从个人中心页面返回时）
+    this.refreshAvatarIfNeeded()
+    
     // 只在头像未加载时才加载用户头像
     if (!this.data.avatarLoaded) {
       this.loadUserAvatar()
@@ -307,6 +310,30 @@ Page({
   refreshAvatar() {
     console.log('手动刷新头像')
     this.refreshUserInfo()
+  },
+
+  // 检查是否需要刷新头像
+  refreshAvatarIfNeeded() {
+    const app = getApp();
+    const cachedUserInfo = app.getUserInfoFromCache();
+    
+    // 如果缓存中的头像与当前显示的头像不同，则刷新
+    if (cachedUserInfo && cachedUserInfo.avatar) {
+      let cachedAvatarUrl = cachedUserInfo.avatar;
+      if (!cachedAvatarUrl.startsWith('http')) {
+        cachedAvatarUrl = `${app.globalData.baseUrl.replace('/api/v1', '')}${cachedAvatarUrl}`;
+      }
+      
+      if (this.data.userAvatar !== cachedAvatarUrl) {
+        console.log('检测到头像已更新，刷新头像显示');
+        console.log('当前头像:', this.data.userAvatar);
+        console.log('缓存头像:', cachedAvatarUrl);
+        this.setData({
+          userAvatar: cachedAvatarUrl,
+          avatarLoaded: true
+        });
+      }
+    }
   },
 
   // 加载默认会话
@@ -831,6 +858,12 @@ Page({
       this.setData({
         inputValue: ''
       })
+      
+      // 强制刷新会话列表以获取更新的标题
+      this.forceRefreshSessionList()
+      
+      // 同时直接更新当前会话标题（如果可能的话）
+      this.updateCurrentSessionTitle()
     }, 100)
   },
 
@@ -889,6 +922,103 @@ Page({
 
 
   // 加载会话列表
+  // 直接更新当前会话标题
+  updateCurrentSessionTitle() {
+    if (!this.data.currentSessionId) return
+    
+    console.log('直接更新当前会话标题，会话ID:', this.data.currentSessionId)
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions/${this.data.currentSessionId}`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        console.log('获取当前会话详情响应:', res)
+        if (res.statusCode === 200 && res.data && res.data.data) {
+          const session = res.data.data
+          console.log('当前会话详情:', session)
+          
+          // 更新当前会话标题
+          this.setData({
+            currentSessionTitle: session.title || '新对话'
+          })
+          
+          // 同时更新会话列表中的对应会话
+          const updatedSessionList = this.data.sessionList.map(s => {
+            if (s.id === this.data.currentSessionId) {
+              return { ...s, title: session.title }
+            }
+            return s
+          })
+          
+          this.setData({
+            sessionList: updatedSessionList
+          })
+          
+          // 更新缓存
+          app.updateSessionsCache(updatedSessionList)
+          
+          console.log('当前会话标题已更新为:', session.title || '新对话')
+        }
+      },
+      fail: (error) => {
+        console.error('获取当前会话详情失败:', error)
+      }
+    })
+  },
+
+  // 强制刷新会话列表（忽略缓存）
+  forceRefreshSessionList() {
+    console.log('强制刷新会话列表')
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/sessions`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        page: 1,
+        page_size: 100
+      },
+      success: (res) => {
+        console.log('强制刷新会话列表响应:', res)
+        if (res.statusCode === 200 && res.data) {
+          let sessions = []
+          
+          // 尝试不同的响应格式
+          if (res.data.data && res.data.data.sessions) {
+            sessions = res.data.data.sessions || []
+          } else if (res.data.sessions) {
+            sessions = res.data.sessions || []
+          } else if (Array.isArray(res.data)) {
+            sessions = res.data
+          }
+          
+          // 更新缓存
+          app.updateSessionsCache(sessions)
+          
+          const currentIndex = this.findCurrentSessionIndex(sessions)
+          const currentSession = sessions[currentIndex]
+          console.log('当前会话信息:', currentSession)
+          
+          this.setData({
+            sessionList: sessions,
+            currentSessionIndex: currentIndex,
+            currentSessionTitle: currentSession ? (currentSession.title || '新对话') : '新对话'
+          })
+          
+          console.log('强制刷新会话列表成功，当前标题:', this.data.currentSessionTitle)
+        }
+      },
+      fail: (error) => {
+        console.error('强制刷新会话列表失败:', error)
+      }
+    })
+  },
+
   loadSessionList() {
     console.log('加载会话列表')
     
@@ -896,9 +1026,11 @@ Page({
     const cachedSessions = app.getSessionsFromCache()
     if (cachedSessions && cachedSessions.length > 0) {
       console.log('从缓存获取会话列表，数量:', cachedSessions.length)
+      const currentIndex = this.findCurrentSessionIndex(cachedSessions)
       this.setData({
         sessionList: cachedSessions,
-        currentSessionIndex: this.findCurrentSessionIndex(cachedSessions)
+        currentSessionIndex: currentIndex,
+        currentSessionTitle: cachedSessions[currentIndex] ? (cachedSessions[currentIndex].title || '新对话') : '新对话'
       })
       return
     }
@@ -931,9 +1063,11 @@ Page({
           // 更新缓存
           app.updateSessionsCache(sessions)
           
+          const currentIndex = this.findCurrentSessionIndex(sessions)
           this.setData({
             sessionList: sessions,
-            currentSessionIndex: this.findCurrentSessionIndex(sessions)
+            currentSessionIndex: currentIndex,
+            currentSessionTitle: sessions[currentIndex] ? (sessions[currentIndex].title || '新对话') : '新对话'
           })
           
           console.log('会话列表加载成功，数量:', sessions.length)
@@ -994,7 +1128,7 @@ Page({
       // 一次性更新所有数据，避免多次setData
       this.setData({
         currentSessionId: selectedSession.id,
-        currentSessionTitle: selectedSession.title,
+        currentSessionTitle: selectedSession.title || '新对话',
         currentSessionIndex: index,
         messages: pageMessages,
         sessionLoaded: true,
@@ -1036,7 +1170,7 @@ Page({
           // 一次性更新所有数据
           this.setData({
             currentSessionId: selectedSession.id,
-            currentSessionTitle: selectedSession.title,
+            currentSessionTitle: selectedSession.title || '新对话',
             currentSessionIndex: index,
             messages: pageMessages,
             sessionLoaded: true,
@@ -1051,7 +1185,7 @@ Page({
           app.updateMessagesCache(sessionId, [])
           this.setData({
             currentSessionId: selectedSession.id,
-            currentSessionTitle: selectedSession.title,
+            currentSessionTitle: selectedSession.title || '新对话',
             currentSessionIndex: index,
             messages: [],
             sessionLoaded: true,
@@ -1066,7 +1200,7 @@ Page({
         // 请求失败时设置为空数组
         this.setData({
           currentSessionId: selectedSession.id,
-          currentSessionTitle: selectedSession.title,
+          currentSessionTitle: selectedSession.title || '新对话',
           currentSessionIndex: index,
           messages: [],
           sessionLoaded: true,
@@ -1101,7 +1235,7 @@ Page({
           this.setData({
             sessionList: updatedSessionList,
             currentSessionId: newSession.id,
-            currentSessionTitle: newSession.title,
+            currentSessionTitle: newSession.title || '新对话',
             currentSessionIndex: 0,
             messages: [],
             sessionLoaded: true

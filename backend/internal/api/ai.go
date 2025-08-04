@@ -143,6 +143,34 @@ func (h *AIHandler) Chat(c *gin.Context) {
 
 	userMsg := req.Messages[len(req.Messages)-1].Content
 
+	// 检查是否需要生成会话标题（当标题为空且这是第一条消息时）
+	if session.Title == "" {
+		// 检查这是否是会话中的第一条消息
+		messageCount, err := h.chatSessionService.GetSessionMessageCount(session.ID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "检查消息数量失败: " + err.Error()})
+			return
+		}
+
+		// 如果这是第一条消息，生成标题
+		if messageCount == 0 {
+			title, err := h.aiService.GenerateSessionTitle(userMsg)
+			if err != nil {
+				// 如果生成标题失败，使用默认标题
+				title = "新对话"
+			}
+
+			// 更新会话标题
+			if err := h.chatSessionService.UpdateSessionTitle(userID, session.ID, title); err != nil {
+				// 如果更新失败，继续处理，不影响聊天功能
+				fmt.Printf("更新会话标题失败: %v\n", err)
+			} else {
+				// 更新本地session对象的标题
+				session.Title = title
+			}
+		}
+	}
+
 	// 保存用户消息
 	if err := h.chatSessionService.SaveMessage(session.ID, "user", userMsg); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存消息失败: " + err.Error()})
@@ -168,6 +196,7 @@ func (h *AIHandler) Chat(c *gin.Context) {
 			"content":       aiResponse,
 			"session_id":    session.ID,
 			"session_title": session.Title,
+			"title_updated": session.Title != "", // 标记标题是否已更新
 		},
 	})
 }
@@ -201,6 +230,34 @@ func (h *AIHandler) ChatStream(c *gin.Context) {
 	}
 
 	userMsg := req.Messages[len(req.Messages)-1].Content
+
+	// 检查是否需要生成会话标题（当标题为空且这是第一条消息时）
+	if session.Title == "" {
+		// 检查这是否是会话中的第一条消息
+		messageCount, err := h.chatSessionService.GetSessionMessageCount(session.ID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "检查消息数量失败: " + err.Error()})
+			return
+		}
+
+		// 如果这是第一条消息，生成标题
+		if messageCount == 0 {
+			title, err := h.aiService.GenerateSessionTitle(userMsg)
+			if err != nil {
+				// 如果生成标题失败，使用默认标题
+				title = "新对话"
+			}
+
+			// 更新会话标题
+			if err := h.chatSessionService.UpdateSessionTitle(userID, session.ID, title); err != nil {
+				// 如果更新失败，继续处理，不影响聊天功能
+				fmt.Printf("更新会话标题失败: %v\n", err)
+			} else {
+				// 更新本地session对象的标题
+				session.Title = title
+			}
+		}
+	}
 
 	// 保存用户消息
 	if err := h.chatSessionService.SaveMessage(session.ID, "user", userMsg); err != nil {
@@ -447,6 +504,34 @@ func (h *AIHandler) ChatStreamWebSocket(c *gin.Context) {
 	}
 
 	userMsg := req.Messages[len(req.Messages)-1].Content
+
+	// 检查是否需要生成会话标题（当标题为空且这是第一条消息时）
+	if session.Title == "" {
+		// 检查这是否是会话中的第一条消息
+		messageCount, err := h.chatSessionService.GetSessionMessageCount(session.ID)
+		if err != nil {
+			conn.WriteMessage(websocket.TextMessage, []byte("[ERROR]检查消息数量失败"))
+			return
+		}
+
+		// 如果这是第一条消息，生成标题
+		if messageCount == 0 {
+			title, err := h.aiService.GenerateSessionTitle(userMsg)
+			if err != nil {
+				// 如果生成标题失败，使用默认标题
+				title = "新对话"
+			}
+
+			// 更新会话标题
+			if err := h.chatSessionService.UpdateSessionTitle(userID, session.ID, title); err != nil {
+				// 如果更新失败，继续处理，不影响聊天功能
+				fmt.Printf("更新会话标题失败: %v\n", err)
+			} else {
+				// 更新本地session对象的标题
+				session.Title = title
+			}
+		}
+	}
 
 	// 保存用户消息
 	if err := h.chatSessionService.SaveMessage(session.ID, "user", userMsg); err != nil {

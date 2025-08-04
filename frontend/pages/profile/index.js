@@ -142,6 +142,16 @@ Page({
           this.setData({
             'userInfo.avatar': avatarUrl
           });
+          
+          // 更新全局用户信息缓存
+          const app = getApp();
+          if (app.globalData.userInfo) {
+            app.globalData.userInfo.avatar = avatarUrl;
+          }
+          if (app.globalData.userInfoCache) {
+            app.globalData.userInfoCache.avatar = avatarUrl;
+          }
+          
           wx.showToast({ title: '头像上传成功', icon: 'success' });
         } else {
           wx.showToast({ title: '头像上传失败', icon: 'none' });
@@ -180,6 +190,18 @@ Page({
             isEditing: false,
             'userInfo.username': this.data.tempUsername.trim()
           });
+          
+          // 更新全局用户信息缓存
+          const app = getApp();
+          if (app.globalData.userInfo) {
+            app.globalData.userInfo.username = this.data.tempUsername.trim();
+            app.globalData.userInfo.avatar = this.data.userInfo.avatar;
+          }
+          if (app.globalData.userInfoCache) {
+            app.globalData.userInfoCache.username = this.data.tempUsername.trim();
+            app.globalData.userInfoCache.avatar = this.data.userInfo.avatar;
+          }
+          
           // 重新获取用户信息确保数据同步
           this.loadUserProfile();
         } else {

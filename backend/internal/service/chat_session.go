@@ -32,8 +32,8 @@ func (s *ChatSessionService) CreateSession(userID uint, req *model.CreateChatSes
 	if req.Title != "" {
 		session.Title = req.Title
 	} else {
-		// 自动生成标题
-		session.Title = fmt.Sprintf("新对话 %s", time.Now().Format("01-02 15:04"))
+		// 初始标题为null，等待用户发送第一条消息后生成
+		session.Title = ""
 	}
 
 	if err := s.db.Create(session).Error; err != nil {
@@ -209,7 +209,7 @@ func (s *ChatSessionService) GetDefaultSession(userID uint) (*model.ChatSession,
 		if err == gorm.ErrRecordNotFound {
 			// 如果没有会话，创建一个默认会话
 			req := &model.CreateChatSessionRequest{
-				Title: "默认对话",
+				Title: "", // 默认会话标题也为空
 			}
 			return s.CreateSession(userID, req)
 		}
@@ -217,6 +217,15 @@ func (s *ChatSessionService) GetDefaultSession(userID uint) (*model.ChatSession,
 	}
 
 	return &session, nil
+}
+
+// GetSessionMessageCount 获取会话消息数量
+func (s *ChatSessionService) GetSessionMessageCount(sessionID uint) (int64, error) {
+	var count int64
+	if err := s.db.Model(&model.ChatMessage{}).Where("session_id = ?", sessionID).Count(&count).Error; err != nil {
+		return 0, fmt.Errorf("获取会话消息数量失败: %v", err)
+	}
+	return count, nil
 }
 
 // GetSessionContext 获取会话上下文（用于AI聊天）
