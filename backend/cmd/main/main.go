@@ -111,6 +111,7 @@ func main() {
 			auth.POST("/ai/chat/stream", aiHandler.ChatStream)
 			auth.POST("/ai/polish", aiHandler.Polish)
 			auth.POST("/ai/ocr", aiHandler.OCR)
+			auth.POST("/ai/speech-to-text", aiHandler.SpeechToText)
 
 			// RAG相关
 			auth.POST("/rag/query", ragHandler.RAGQuery)
@@ -139,6 +140,7 @@ func main() {
 
 			// 文件上传相关
 			auth.POST("/upload/image", uploadHandler.UploadImage)
+			auth.POST("/upload/audio", uploadHandler.UploadAudio)
 		}
 	}
 

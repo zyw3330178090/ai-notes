@@ -350,6 +350,43 @@ func (h *AIHandler) OCR(c *gin.Context) {
 	})
 }
 
+// SpeechToText 语音转文字
+func (h *AIHandler) SpeechToText(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "未授权"})
+		return
+	}
+
+	var req struct {
+		AudioURL string `json:"audio_url"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求参数错误"})
+		return
+	}
+
+	if req.AudioURL == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "音频文件URL不能为空"})
+		return
+	}
+
+	// 调用AI服务进行语音转文字
+	text, err := h.aiService.SpeechToText(req.AudioURL)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "语音转文字失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "语音转文字成功",
+		"data": gin.H{
+			"text": text,
+		},
+	})
+}
+
 // jsonEscape 转义JSON字符串
 func jsonEscape(s string) string {
 	escaped, _ := json.Marshal(s)

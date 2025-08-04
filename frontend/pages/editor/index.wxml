@@ -162,4 +162,24 @@
       </view>
     </view>
   </view>
+
+  <!-- 录音弹窗 -->
+  <view class="modal {{showRecordingModal ? 'show' : ''}}">
+    <view class="modal-content recording-modal">
+      <view class="modal-title">录音</view>
+      <view class="recording-content">
+        <view class="recording-icon {{isRecording ? 'recording' : ''}}">
+          <text class="icon">🎤</text>
+        </view>
+        <view class="recording-text">{{recordingText}}</view>
+        <view class="recording-duration" wx:if="{{isRecording}}">
+          {{formatDuration(recordingDuration)}}
+        </view>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="stopRecording" wx:if="{{isRecording}}">停止录音</button>
+        <button class="btn cancel" bindtap="hideRecordingModal" wx:else>取消</button>
+      </view>
+    </view>
+  </view>
 </view>

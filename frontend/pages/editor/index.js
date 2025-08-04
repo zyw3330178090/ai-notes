@@ -18,7 +18,13 @@ Page({
     showLinkImportModal: false, // 链接导入弹窗
     importUrl: '', // 导入链接
     importedFromUrl: false, // 标记是否从链接导入
-    importedUrl: '' // 记录从哪个链接导入的URL
+    importedUrl: '', // 记录从哪个链接导入的URL
+    // 录音相关状态
+    isRecording: false,
+    recordingDuration: 0,
+    recordingTimer: null,
+    showRecordingModal: false,
+    recordingText: '点击开始录音'
   },
 
   // 添加一个标记来避免重复提示
@@ -39,6 +45,198 @@ Page({
       }
     }
     this.loadCategories()
+    
+    // 初始化录音管理器
+    this.initRecorderManager()
+  },
+
+  // 初始化录音管理器
+  initRecorderManager() {
+    this.recorderManager = wx.getRecorderManager()
+    
+    // 监听录音开始事件
+    this.recorderManager.onStart(() => {
+      console.log('录音开始')
+      this.setData({
+        isRecording: true,
+        recordingText: '录音中...',
+        recordingDuration: 0
+      })
+      this.startRecordingTimer()
+    })
+    
+    // 监听录音结束事件
+    this.recorderManager.onStop((res) => {
+      console.log('录音结束', res)
+      this.setData({
+        isRecording: false,
+        recordingText: '处理中...',
+        showRecordingModal: false
+      })
+      this.stopRecordingTimer()
+      
+      // 上传音频文件
+      this.uploadAudioFile(res.tempFilePath)
+    })
+    
+    // 监听录音错误事件
+    this.recorderManager.onError((res) => {
+      console.error('录音错误', res)
+      this.setData({
+        isRecording: false,
+        recordingText: '录音失败',
+        showRecordingModal: false
+      })
+      this.stopRecordingTimer()
+      
+      wx.showToast({
+        title: '录音失败',
+        icon: 'none'
+      })
+    })
+  },
+
+  // 开始录音计时器
+  startRecordingTimer() {
+    this.recordingTimer = setInterval(() => {
+      this.setData({
+        recordingDuration: this.data.recordingDuration + 1
+      })
+    }, 1000)
+  },
+
+  // 停止录音计时器
+  stopRecordingTimer() {
+    if (this.recordingTimer) {
+      clearInterval(this.recordingTimer)
+      this.recordingTimer = null
+    }
+  },
+
+  // 格式化录音时长
+  formatDuration(seconds) {
+    const minutes = Math.floor(seconds / 60)
+    const remainingSeconds = seconds % 60
+    return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`
+  },
+
+  // 上传音频文件
+  uploadAudioFile(tempFilePath) {
+    this.setData({
+      loading: true,
+      loadingText: '正在上传音频文件...'
+    })
+
+    wx.uploadFile({
+      url: `${app.globalData.baseUrl}/upload/audio`,
+      filePath: tempFilePath,
+      name: 'file',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        console.log('上传响应:', res)
+        if (res.statusCode === 200) {
+          const data = JSON.parse(res.data)
+          console.log('上传成功，数据:', data)
+          if (data.data && data.data.url) {
+            // 调用语音转文字API
+            this.speechToText(data.data.url)
+          } else {
+            this.setData({ loading: false })
+            wx.showToast({
+              title: '上传失败：返回数据格式错误',
+              icon: 'none'
+            })
+          }
+        } else {
+          console.error('上传失败，状态码:', res.statusCode, '响应:', res.data)
+          this.setData({ loading: false })
+          wx.showToast({
+            title: `上传失败：${res.statusCode}`,
+            icon: 'none'
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('上传失败', err)
+        this.setData({ loading: false })
+        wx.showToast({
+          title: '上传失败',
+          icon: 'none'
+        })
+      }
+    })
+  },
+
+  // 语音转文字
+  speechToText(audioURL) {
+    this.setData({
+      loadingText: '正在转换语音...'
+    })
+
+    wx.request({
+      url: `${app.globalData.baseUrl}/ai/speech-to-text`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        audio_url: audioURL
+      },
+      success: (res) => {
+        this.setData({ loading: false })
+        
+        if (res.statusCode === 200 && res.data.data && res.data.data.text) {
+          const text = res.data.data.text
+          
+          // 显示转换结果预览
+          wx.showModal({
+            title: '语音转文字结果',
+            content: text,
+            confirmText: '插入',
+            cancelText: '取消',
+            success: (modalRes) => {
+              if (modalRes.confirm) {
+                // 插入到编辑器
+                this.insertTextToEditor(text)
+              }
+            }
+          })
+        } else {
+          wx.showToast({
+            title: res.data.error || '转换失败',
+            icon: 'none'
+          })
+        }
+      },
+      fail: (err) => {
+        console.error('语音转文字失败', err)
+        this.setData({ loading: false })
+        wx.showToast({
+          title: '转换失败',
+          icon: 'none'
+        })
+      }
+    })
+  },
+
+  // 插入文本到编辑器
+  insertTextToEditor(text) {
+    const { note } = this.data
+    const currentContent = note.content || ''
+    const newContent = currentContent + (currentContent ? '\n\n' : '') + text
+    
+    this.setData({
+      'note.content': newContent,
+      isContentChanged: true
+    })
+    
+    wx.showToast({
+      title: '已插入',
+      icon: 'success'
+    })
   },
 
   // 加载分类列表
@@ -486,10 +684,70 @@ Page({
   // 开始录音
   onStartRecord() {
     this.setData({ showFeaturePanel: false })
-    // TODO: 实现录音功能
-    wx.showToast({
-      title: '功能开发中',
-      icon: 'none'
+    
+    // 检查录音权限
+    wx.getSetting({
+      success: (res) => {
+        if (!res.authSetting['scope.record']) {
+          // 没有录音权限，请求权限
+          wx.authorize({
+            scope: 'scope.record',
+            success: () => {
+              this.startRecording()
+            },
+            fail: () => {
+              wx.showModal({
+                title: '需要录音权限',
+                content: '请在设置中开启录音权限',
+                showCancel: false
+              })
+            }
+          })
+        } else {
+          // 已有权限，开始录音
+          this.startRecording()
+        }
+      }
+    })
+  },
+
+  // 开始录音
+  startRecording() {
+    this.setData({
+      showRecordingModal: true,
+      recordingText: '准备录音...'
+    })
+
+    // 配置录音参数
+    const options = {
+      duration: 60000, // 最长录音时间，单位ms，这里设置60秒
+      sampleRate: 16000, // 采样率
+      numberOfChannels: 1, // 录音通道数
+      encodeBitRate: 48000, // 编码码率
+      format: 'mp3' // 音频格式
+    }
+
+    // 开始录音
+    this.recorderManager.start(options)
+  },
+
+  // 停止录音
+  stopRecording() {
+    if (this.data.isRecording) {
+      this.recorderManager.stop()
+    }
+  },
+
+  // 隐藏录音弹窗
+  hideRecordingModal() {
+    if (this.data.isRecording) {
+      // 如果正在录音，先停止录音
+      this.recorderManager.stop()
+    }
+    this.setData({
+      showRecordingModal: false,
+      isRecording: false,
+      recordingDuration: 0
     })
   },
 
@@ -661,6 +919,12 @@ Page({
 
   // 监听页面卸载
   onUnload() {
+    // 清理录音相关资源
+    this.stopRecordingTimer()
+    if (this.recorderManager) {
+      this.recorderManager.stop()
+    }
+    
     // 页面卸载时的清理工作
     // 如果有未保存的修改且未设置跳过标记，提示用户
     if (this.data.isContentChanged && !this.skipSaveCheck) {

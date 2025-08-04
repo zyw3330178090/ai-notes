@@ -17,8 +17,8 @@
     <view class="note-item" wx:for="{{deletedNotes}}" wx:key="id">
       <!-- 选择框 -->
       <view wx:if="{{isEditing}}" class="checkbox" catchtap="toggleSelect" data-id="{{item.id}}">
-        <view class="checkbox-inner {{selectedNotes.indexOf(parseInt(item.id)) >= 0 ? 'checked' : ''}}">
-          <text wx:if="{{selectedNotes.indexOf(parseInt(item.id)) >= 0}}" class="check-icon">✓</text>
+        <view class="checkbox-inner {{item.isSelected ? 'checked' : ''}}">
+          <text wx:if="{{item.isSelected}}" class="check-icon">✓</text>
         </view>
       </view>
       

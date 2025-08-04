@@ -888,3 +888,108 @@ func (s *AIService) OCR(imageBase64, imageFormat string) (string, error) {
 
 	return "", errors.New("未能识别到文字")
 }
+
+// SpeechToText 语音转文字
+func (s *AIService) SpeechToText(audioURL string) (string, error) {
+	// 根据不同的AI提供商调用相应的语音转文字服务
+	switch s.provider {
+	case "aliyun":
+		return s.aliyunSpeechToText(audioURL)
+	case "openai":
+		return s.openaiSpeechToText(audioURL)
+	default:
+		return "", fmt.Errorf("不支持的AI提供商: %s", s.provider)
+	}
+}
+
+// aliyunSpeechToText 阿里云语音转文字（使用通义千问ASR）
+func (s *AIService) aliyunSpeechToText(audioURL string) (string, error) {
+	// 使用通义千问ASR API
+	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+	url := "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+
+	// 构建请求体
+	requestBody := map[string]interface{}{
+		"model": "qwen-audio-asr",
+		"input": map[string]interface{}{
+			"messages": []map[string]interface{}{
+				{
+					"role": "user",
+					"content": []map[string]interface{}{
+						{
+							"audio": audioURL,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	jsonData, err := json.Marshal(requestBody)
+	if err != nil {
+		return "", fmt.Errorf("序列化请求失败: %v", err)
+	}
+
+	// 创建请求
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
+	}
+
+	// 设置请求头
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	// 发送请求
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("发送请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	// 读取响应
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("读取响应失败: %v", err)
+	}
+
+	fmt.Printf("ASR响应状态: %s\n", resp.Status)
+	fmt.Printf("ASR响应体: %s\n", string(body))
+
+	// 解析响应 - 适配实际格式
+	var response struct {
+		Output struct {
+			Choices []struct {
+				Message struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		} `json:"output"`
+		Usage struct {
+			AudioTokens  int `json:"audio_tokens"`
+			OutputTokens int `json:"output_tokens"`
+			InputTokens  int `json:"input_tokens"`
+		} `json:"usage"`
+	}
+
+	if err := json.Unmarshal(body, &response); err != nil {
+		return "", fmt.Errorf("解析响应失败: %v, body: %s", err, string(body))
+	}
+
+	// 提取转写文本
+	if len(response.Output.Choices) > 0 && len(response.Output.Choices[0].Message.Content) > 0 {
+		return response.Output.Choices[0].Message.Content[0].Text, nil
+	}
+
+	return "", fmt.Errorf("响应中没有找到转写文本")
+}
+
+// openaiSpeechToText OpenAI语音转文字
+func (s *AIService) openaiSpeechToText(audioURL string) (string, error) {
+	// 对于OpenAI，我们也使用通义千问ASR，因为OpenAI的Whisper需要本地文件
+	// 而我们现在使用的是OSS URL
+	return s.aliyunSpeechToText(audioURL)
+}

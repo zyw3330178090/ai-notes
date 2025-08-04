@@ -97,16 +97,16 @@
 }
 
 .checkbox-inner.checked {
-  background: #667eea;
-  border-color: #667eea;
+  background: #667eea !important;
+  border-color: #667eea !important;
 }
 
 .check-icon {
-  color: #fff;
+  color: #fff !important;
   font-size: 20rpx;
   font-weight: bold;
   line-height: 1;
-  display: block;
+  display: block !important;
   width: 20rpx;
   height: 20rpx;
   text-align: center;

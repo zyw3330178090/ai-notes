@@ -56,7 +56,9 @@ Page({
           // 格式化更新时间（作为删除时间显示）
           const formattedNotes = newNotes.map(note => ({
             ...note,
-            deleted_at: this.formatDate(note.updated_at)
+            id: parseInt(note.id), // 确保ID是数字类型
+            deleted_at: this.formatDate(note.updated_at),
+            isSelected: false
           }));
 
           this.setData({
@@ -120,10 +122,15 @@ Page({
       selectedNotes.push(noteId);
     }
     
-
+    // 更新笔记列表中的选中状态
+    const deletedNotes = this.data.deletedNotes.map(note => ({
+      ...note,
+      isSelected: selectedNotes.indexOf(note.id) >= 0
+    }));
     
     this.setData({
       selectedNotes,
+      deletedNotes,
       isAllSelected: selectedNotes.length === this.data.deletedNotes.length
     });
   },
@@ -131,14 +138,26 @@ Page({
   // 切换全选状态
   toggleSelectAll() {
     if (this.data.isAllSelected) {
+      // 取消全选
+      const deletedNotes = this.data.deletedNotes.map(note => ({
+        ...note,
+        isSelected: false
+      }));
       this.setData({
         selectedNotes: [],
+        deletedNotes,
         isAllSelected: false
       });
     } else {
+      // 全选
       const allIds = this.data.deletedNotes.map(note => note.id);
+      const deletedNotes = this.data.deletedNotes.map(note => ({
+        ...note,
+        isSelected: true
+      }));
       this.setData({
         selectedNotes: allIds,
+        deletedNotes,
         isAllSelected: true
       });
     }
