@@ -310,7 +310,7 @@
 /* 分类操作菜单 */
 .category-menu {
   position: fixed;
-  bottom: -300rpx;
+  bottom: -100%;
   left: 0;
   right: 0;
   background-color: #ffffff;
@@ -368,6 +368,7 @@
   background-color: #ffffff;
   border-radius: 10rpx;
   padding: 40rpx;
+  box-sizing: border-box;
 }
 
 .modal-title {
@@ -392,6 +393,7 @@
   padding: 0 20rpx;
   margin-bottom: 30rpx;
   font-size: 28rpx;
+  box-sizing: border-box;
 }
 
 .modal-options {
@@ -476,4 +478,9 @@
 .add-btn .add-icon {
   font-size: 48rpx;
   color: #ffffff;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 5rpx;
 } 

@@ -5,19 +5,23 @@ import (
 	"strconv"
 
 	"ainotes/internal/service"
+	"ainotes/pkg/middleware"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type TTSHandler struct {
-	ttsService  *service.TTSService
-	noteService *service.NoteService
+	ttsService     *service.TTSService
+	noteService    *service.NoteService
+	podcastService *service.PodcastService
 }
 
-func NewTTSHandler(ttsService *service.TTSService, noteService *service.NoteService) *TTSHandler {
+func NewTTSHandler(ttsService *service.TTSService, noteService *service.NoteService, podcastService *service.PodcastService) *TTSHandler {
 	return &TTSHandler{
-		ttsService:  ttsService,
-		noteService: noteService,
+		ttsService:     ttsService,
+		noteService:    noteService,
+		podcastService: podcastService,
 	}
 }
 
@@ -61,26 +65,69 @@ func (h *TTSHandler) GenerateSpeech(c *gin.Context) {
 		voice = "zh-CN-XiaoxiaoNeural" // 默认音色
 	}
 
-	// 获取当前用户ID
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error": "用户未登录",
-		})
-		return
-	}
-
 	// 尝试获取已有的播客
-	podcastURL, err := h.noteService.GetPodcast(userID.(uint), uint(noteID), voice)
+	podcast, err := h.podcastService.GetPodcast(uint(noteID), voice)
 	if err != nil {
+		// 如果播客不存在，先创建播客任务
+		if err == gorm.ErrRecordNotFound {
+			// 获取笔记信息
+			note, err := h.noteService.GetNoteByID(middleware.GetUserID(c), uint(noteID))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{
+					"error": "笔记不存在",
+				})
+				return
+			}
+
+			// 创建播客任务
+			if err := h.podcastService.CreatePodcastTask(uint(noteID), voice); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"error": "创建播客任务失败: " + err.Error(),
+				})
+				return
+			}
+
+			// 将播客生成任务加入队列
+			text := note.Title
+			if note.Content != "" {
+				if text != "" {
+					text += "。"
+				}
+				text += note.Content
+			}
+
+			if text != "" {
+				h.ttsService.QueuePodcastGeneration(uint(noteID), middleware.GetUserID(c), text, voice)
+			}
+
+			// 返回pending状态
+			c.JSON(http.StatusOK, gin.H{
+				"data": gin.H{
+					"status":  "pending",
+					"message": "播客任务已加入队列，请稍后重试",
+					"voice":   voice,
+				},
+			})
+			return
+		}
+
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "获取播客失败: " + err.Error(),
 		})
 		return
 	}
 
-	// 如果播客URL为空，说明正在生成中
-	if podcastURL == "" {
+	// 根据播客状态返回响应
+	switch podcast.Status {
+	case "completed":
+		c.JSON(http.StatusOK, gin.H{
+			"data": gin.H{
+				"status":     "ready",
+				"audio_path": podcast.AudioPath,
+				"voice":      voice,
+			},
+		})
+	case "processing":
 		c.JSON(http.StatusOK, gin.H{
 			"data": gin.H{
 				"status":  "generating",
@@ -88,15 +135,17 @@ func (h *TTSHandler) GenerateSpeech(c *gin.Context) {
 				"voice":   voice,
 			},
 		})
-		return
+	case "failed":
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "播客生成失败",
+		})
+	default:
+		c.JSON(http.StatusOK, gin.H{
+			"data": gin.H{
+				"status":  "pending",
+				"message": "播客任务已加入队列，请稍后重试",
+				"voice":   voice,
+			},
+		})
 	}
-
-	// 返回已有的播客
-	c.JSON(http.StatusOK, gin.H{
-		"data": gin.H{
-			"status":     "ready",
-			"audio_path": podcastURL,
-			"voice":      voice,
-		},
-	})
 }

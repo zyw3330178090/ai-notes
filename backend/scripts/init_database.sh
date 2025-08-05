@@ -48,7 +48,7 @@ $MYSQL_CMD < "$SQL_DIR/create_tables.sql"
 if [ $? -eq 0 ]; then
     echo "✅ 数据库初始化成功！"
     echo "✅ 数据库：$DB_NAME"
-    echo "✅ 表结构：users, categories, notes, audio_settings"
+    echo "✅ 表结构：users, categories, notes"
     echo "✅ 索引：已优化，包含全文索引（ngram解析器）"
 else
     echo "❌ 数据库初始化失败！"

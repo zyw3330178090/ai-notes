@@ -1,134 +1,234 @@
-# AI智能笔记本
+# AI Notes - 智能笔记应用
 
-一个基于微信小程序的AI智能笔记本应用，支持笔记管理、AI功能、内容采集等功能。
+一个基于AI的智能笔记应用，支持微信小程序前端和Go后端，提供智能笔记管理、AI对话、语音合成等功能。
 
-## 功能特性
+## 🚀 功能特性
 
-1. 笔记管理：创建、编辑、删除、分类笔记
-2. AI摘要生成：自动为笔记内容生成简明摘要
-3. 思维导图：支持将笔记内容自动生成思维导图
-4. 内容采集：可采集微信公众号、哔哩哔哩等平台的链接内容
-5. AI对话：可与AI助手进行自然语言交流
-6. 用户管理：支持用户注册、登录、个人信息维护
-7. 文件上传：支持图片、音频等文件上传和管理
-8. 全文搜索：支持中文分词搜索，快速定位笔记内容
+### 📝 笔记管理
+- **智能笔记创建**：支持从URL自动抓取内容创建笔记
+- **分类管理**：支持笔记分类和标签管理
+- **富文本编辑**：支持Markdown格式的富文本编辑
+- **回收站**：支持笔记删除和恢复功能
 
-## 技术栈
+### 🤖 AI功能
+- **智能摘要**：自动生成笔记摘要
+- **AI对话**：基于笔记内容的智能对话
+- **文本润色**：AI辅助文本优化
+- **OCR识别**：图片文字识别
+- **语音转文字**：音频转文字功能
 
-### 前端
-- 微信小程序
-- JavaScript
-- WXML/WXSS
+### 🎵 语音功能
+- **TTS语音合成**：将笔记内容转换为语音
+- **多音色支持**：支持多种语音音色选择
+- **音频管理**：生成的音频文件管理
 
-### 后端
-- Go
-- Gin框架
-- MySQL数据库
-- JWT认证
+### 🧠 智能搜索
+- **RAG检索**：基于向量数据库的智能检索
+- **语义搜索**：支持语义相似度搜索
+- **全文搜索**：基于MySQL全文索引的快速搜索
 
-## 项目结构
+### 🗺️ 思维导图
+- **自动生成**：基于笔记内容自动生成思维导图
+- **可视化展示**：直观的思维导图展示
+
+## 🛠️ 技术栈
+
+### 后端 (Go)
+- **框架**：Gin Web框架
+- **数据库**：MySQL 8.0
+- **ORM**：GORM
+- **AI服务**：阿里云通义千问、阿里云TTS
+- **向量数据库**：支持向量检索
+- **认证**：JWT认证
+- **文件上传**：支持图片和音频上传
+
+### 前端 (微信小程序)
+- **框架**：原生微信小程序
+- **UI组件**：自定义组件
+- **图表**：ECharts图表库
+- **网络请求**：封装HTTP请求
+
+## 📁 项目结构
 
 ```
 zhengyewei/
-├── backend/          # 后端代码
-│   ├── cmd/         # 主程序入口
-│   ├── internal/    # 内部包
-│   │   ├── api/     # API处理器
-│   │   ├── config/  # 配置管理
-│   │   ├── model/   # 数据模型
-│   │   └── service/ # 业务逻辑
-│   ├── pkg/         # 公共包
-│   ├── configs/     # 配置文件
-│   ├── sql/         # 数据库建表语句
-│   └── scripts/     # 数据库初始化脚本
-└── frontend/        # 前端代码
-    ├── pages/       # 页面文件
-    ├── assets/      # 静态资源
-    └── utils/       # 工具函数
+├── backend/                 # Go后端
+│   ├── cmd/main/           # 主程序入口
+│   ├── configs/            # 配置文件
+│   ├── internal/           # 内部包
+│   │   ├── api/           # API处理器
+│   │   ├── config/        # 配置管理
+│   │   ├── model/         # 数据模型
+│   │   └── service/       # 业务逻辑
+│   ├── pkg/               # 公共包
+│   │   ├── database/      # 数据库连接
+│   │   └── middleware/    # 中间件
+│   ├── scripts/           # 数据库脚本
+│   └── uploads/           # 上传文件目录
+├── frontend/              # 微信小程序前端
+│   ├── pages/            # 页面文件
+│   ├── assets/           # 静态资源
+│   ├── utils/            # 工具函数
+│   └── static/           # 静态文件
+└── README.md
 ```
 
-## 快速开始
+## 🗄️ 数据库设计
 
-### 数据库初始化
+### 核心表结构
+- `users` - 用户表
+- `categories` - 分类表
+- `notes` - 笔记表
+- `chat_sessions` - AI会话表
+- `chat_messages` - AI消息表
+
+### 索引优化
+- 全文索引：支持中文分词搜索
+- 复合索引：优化查询性能
+- 外键约束：保证数据完整性
+
+## 🚀 快速开始
+
+### 环境要求
+- Go 1.19+
+- MySQL 8.0+
+- 微信开发者工具
+
+### 后端部署
+
+1. **克隆项目**
 ```bash
-cd backend
-./scripts/init_database.sh [数据库密码]
+git clone <repository-url>
+cd zhengyewei/backend
 ```
 
-### 后端启动
+2. **安装依赖**
 ```bash
-cd backend
-go mod tidy
+go mod download
+```
+
+3. **配置数据库**
+```bash
+# 创建数据库
+mysql -u root -p -e "CREATE DATABASE ai_notes CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# 初始化数据库表
+cd scripts
+./init_database.sh
+```
+
+4. **配置环境**
+```bash
+# 复制配置文件
+cp configs/config.yaml.example configs/config.yaml
+
+# 编辑配置文件
+vim configs/config.yaml
+```
+
+5. **启动服务**
+```bash
 go run cmd/main/main.go
 ```
 
-### 前端启动
-使用微信开发者工具打开 `frontend` 目录
+### 前端部署
 
-## 配置说明
+1. **安装依赖**
+```bash
+cd frontend
+npm install
+```
 
-在 `backend/configs/config.yaml` 中配置：
-- 数据库连接信息
-- JWT密钥
-- 微信小程序配置
-- AI服务配置
+2. **配置微信小程序**
+- 在微信开发者工具中导入项目
+- 配置AppID和服务器域名
+- 修改`utils/request.ts`中的API地址
 
-## 数据库设计
+3. **编译运行**
+- 在微信开发者工具中编译运行
 
-### 表结构
-- `users` - 用户信息表
-- `categories` - 分类表
-- `notes` - 笔记表
-- `audio_settings` - 音频设置表
+## 📖 API文档
 
-### 索引优化
-所有表都包含经过优化的索引，提升查询性能：
-- 用户相关查询索引
-- 分类相关查询索引
-- 时间排序索引
-- 全文搜索索引（支持中文分词）
+### 认证
+所有API（除登录注册外）都需要JWT认证，在请求头中添加：
+```
+Authorization: Bearer <token>
+```
 
-详细说明请参考：`backend/README_INDEX_OPTIMIZATION.md`
+### 主要接口
 
-## 主要功能
+#### 用户管理
+- `POST /api/v1/auth/register` - 用户注册
+- `POST /api/v1/auth/login` - 用户登录
 
-### 笔记管理
-- 支持创建、编辑、删除笔记
-- 笔记分类管理
-- 笔记搜索功能（支持中文全文搜索）
-
-### AI功能
-- 自动生成笔记摘要
-- 思维导图生成
-- AI对话助手
-- 文本润色
-
-### 内容采集
-- 微信公众号文章采集
-- B站视频内容采集
-- 自动提取标题、内容、作者等信息
-
-### 用户系统
-- 微信登录
-- 个人信息管理
-- 头像上传
-
-## 开发说明
-
-项目采用前后端分离架构，后端提供RESTful API，前端通过HTTP请求与后端交互。
-
-### API接口
-- `POST /api/v1/wechat/login` - 微信登录
+#### 笔记管理
 - `GET /api/v1/notes` - 获取笔记列表
 - `POST /api/v1/notes` - 创建笔记
+- `GET /api/v1/notes/:id` - 获取笔记详情
 - `PUT /api/v1/notes/:id` - 更新笔记
 - `DELETE /api/v1/notes/:id` - 删除笔记
-- `POST /api/v1/notes/from-url` - 从URL创建笔记
-- `POST /api/v1/ai/summary` - 生成摘要
+
+#### AI功能
+- `POST /api/v1/ai/summary` - 生成笔记摘要
 - `POST /api/v1/ai/chat` - AI对话
 - `POST /api/v1/ai/polish` - 文本润色
-- `POST /api/v1/mindmap` - 生成思维导图
+- `POST /api/v1/ai/ocr` - OCR识别
 
-## 许可证
+#### 语音功能
+- `GET /api/v1/tts/voices` - 获取音色列表
+- `POST /api/v1/tts/generate` - 生成语音
 
-MIT License
+#### RAG检索
+- `POST /api/v1/rag/query` - 智能检索
+- `GET /api/v1/rag/search` - 搜索笔记
+
+## 🔧 配置说明
+
+### 数据库配置
+```yaml
+database:
+  host: localhost
+  port: 3306
+  username: root
+  password: your_password
+  database: ai_notes
+```
+
+### AI服务配置
+```yaml
+ai:
+  aliyun:
+    api_key: your_api_key
+    base_url: https://dashscope.aliyuncs.com/api/v1
+```
+
+### TTS配置
+```yaml
+tts:
+  aliyun:
+    api_key: your_api_key
+    base_url: https://dashscope.aliyuncs.com/api/v1
+    model: qwen-turbo
+```
+
+## 🤝 贡献指南
+
+1. Fork 项目
+2. 创建功能分支 (`git checkout -b feature/AmazingFeature`)
+3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
+4. 推送到分支 (`git push origin feature/AmazingFeature`)
+5. 打开 Pull Request
+
+## 📄 许可证
+
+本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情
+
+## 📞 联系方式
+
+如有问题或建议，请通过以下方式联系：
+- 提交 Issue
+- 发送邮件至：[your-email@example.com]
+
+---
+
+⭐ 如果这个项目对你有帮助，请给它一个星标！

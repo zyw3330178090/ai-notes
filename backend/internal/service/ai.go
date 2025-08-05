@@ -153,7 +153,7 @@ func (s *AIService) GenerateSessionTitle(userMessage string) (string, error) {
 	title := strings.TrimSpace(response.Choices[0].Message.Content)
 	// 移除可能的引号
 	title = strings.Trim(title, `"'`)
-	
+
 	return title, nil
 }
 
@@ -985,6 +985,15 @@ func (s *AIService) aliyunSpeechToText(audioURL string) (string, error) {
 
 	fmt.Printf("ASR响应状态: %s\n", resp.Status)
 	fmt.Printf("ASR响应体: %s\n", string(body))
+
+	// 检查HTTP状态码
+	if resp.StatusCode == 429 {
+		return "", fmt.Errorf("API配额已用完，请稍后重试或升级套餐")
+	}
+
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("API请求失败，状态码: %d, 响应: %s", resp.StatusCode, string(body))
+	}
 
 	// 解析响应 - 适配实际格式
 	var response struct {

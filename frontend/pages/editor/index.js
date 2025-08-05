@@ -60,6 +60,34 @@ Page({
     this.initRecorderManager()
   },
 
+  // 处理navigationBar返回键点击事件
+  onBackPress() {
+    // 如果有未保存的修改，显示保存弹窗并阻止返回
+    if (this.data.isContentChanged && !this.skipSaveCheck) {
+      wx.showModal({
+        title: '提示',
+        content: '您有未保存的修改，是否保存？',
+        confirmText: '保存',
+        cancelText: '不保存',
+        success: (res) => {
+          if (res.confirm) {
+            // 用户点击保存
+            this.onSave()
+          } else {
+            // 用户选择不保存，设置标记并返回
+            this.skipSaveCheck = true
+            this.navigateBack()
+          }
+        }
+      })
+      return true // 返回true表示已处理返回键事件
+    } else {
+      // 没有未保存的修改，直接返回
+      this.navigateBack()
+      return true
+    }
+  },
+
   // 初始化录音管理器
   initRecorderManager() {
     this.recorderManager = wx.getRecorderManager()
@@ -99,10 +127,7 @@ Page({
       })
       this.stopRecordingTimer()
       
-      wx.showToast({
-        title: '录音失败',
-        icon: 'none'
-      })
+      // 不显示前端错误提示
     })
   },
 
@@ -215,9 +240,17 @@ Page({
             }
           })
         } else {
+          let errorMessage = res.data.error || '转换失败'
+          
+          // 特殊处理API配额超限错误
+          if (errorMessage.includes('配额已用完') || errorMessage.includes('quota exceeded')) {
+            errorMessage = '语音转文字服务配额已用完，请稍后重试或联系管理员升级套餐'
+          }
+          
           wx.showToast({
-            title: res.data.error || '转换失败',
-            icon: 'none'
+            title: errorMessage,
+            icon: 'none',
+            duration: 3000
           })
         }
       },
@@ -426,17 +459,33 @@ Page({
             console.log('笔记内容已更新，清空摘要缓存')
           }
           
-          wx.showToast({
-            title: '保存成功',
-            icon: 'success'
-          })
           // 设置需要刷新笔记列表的标记
           app.globalData.needRefreshNotes = true
-          app.globalData.newNoteData = res.data.data // 保存新创建的笔记数据
-          console.log('设置needRefreshNotes为true，新笔记数据:', res.data.data)
-          // 立即返回，不等待异步任务完成
-          this.skipSaveCheck = true // 设置跳过标记，避免重复提示
-          this.navigateBack()
+          
+          if (this.data.isEditing) {
+            // 编辑模式：更新缓存中的笔记
+            if (res.data.data && res.data.data.id) {
+              app.updateNoteInCache(res.data.data)
+              console.log('编辑模式：更新笔记缓存:', res.data.data)
+            }
+          } else {
+            // 新建模式：保存新笔记数据
+            app.globalData.newNoteData = res.data.data
+            console.log('新建模式：保存新笔记数据:', res.data.data)
+          }
+          
+          wx.showToast({
+            title: '保存成功',
+            icon: 'success',
+            duration: 1500,
+            success: () => {
+              // 等待Toast显示完成后再返回
+              setTimeout(() => {
+                this.skipSaveCheck = true // 设置跳过标记，避免重复提示
+                this.navigateBack()
+              }, 1)
+            }
+          })
         } else {
           wx.showToast({
             title: res.data.error || '保存失败',
@@ -557,8 +606,12 @@ Page({
     this.setData({ showFeaturePanel: false })
 
     // 跳转到思维导图页面
+    const url = note.id ? 
+      `/pages/mindmap/index?note_id=${note.id}&title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}` :
+      `/pages/mindmap/index?title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}`
+    
     wx.navigateTo({
-      url: `/pages/mindmap/index?title=${encodeURIComponent(note.title)}&content=${encodeURIComponent(note.content)}`
+      url: url
     })
   },
 
@@ -848,66 +901,7 @@ Page({
     })
   },
 
-  // 格式化文本
-  onFormat(e) {
-    const format = e.currentTarget.dataset.format
-    const { note } = this.data
-    const content = note.content || ''
-    let newContent = ''
 
-    // 获取选中的文本
-    const textArea = wx.createSelectorQuery().select('.content-textarea')
-    textArea.fields({
-      properties: ['value', 'cursor'],
-      context: true
-    }, function (res) {
-      if (!res) return
-      const value = res.value || ''
-      const start = res.cursor || 0
-      const end = res.cursor || 0
-      const selectedText = value.substring(start, end)
-
-      switch (format) {
-        case 'bold':
-          newContent = this.wrapText(content, start, end, 'strong', selectedText)
-          break
-        case 'italic':
-          newContent = this.wrapText(content, start, end, 'em', selectedText)
-          break
-        case 'underline':
-          newContent = this.wrapText(content, start, end, 'u', selectedText)
-          break
-        case 'header':
-          newContent = this.wrapText(content, start, end, 'h3', selectedText)
-          break
-        case 'list':
-          newContent = this.insertList(content, start)
-          break
-        case 'left':
-        case 'center':
-        case 'right':
-          newContent = this.wrapText(content, start, end, 'p', selectedText, `text-align: ${format};`)
-          break
-      }
-
-      this.setData({
-        'note.content': newContent
-      })
-    }.bind(this)).exec()
-  },
-
-  // 包装文本
-  wrapText(content, start, end, tag, selectedText, style = '') {
-    const styleAttr = style ? ` style="${style}"` : ''
-    const wrapper = `<${tag}${styleAttr}>${selectedText || '请输入文本'}</${tag}>`
-    return content.slice(0, start) + wrapper + content.slice(end)
-  },
-
-  // 插入列表
-  insertList(content, position) {
-    const listItem = '<ul><li>列表项</li></ul>'
-    return content.slice(0, position) + listItem + content.slice(position)
-  },
 
   // 阻止事件冒泡
   stopPropagation() {
@@ -936,6 +930,7 @@ Page({
     // 页面卸载时的清理工作
     // 如果有未保存的修改且未设置跳过标记，提示用户
     if (this.data.isContentChanged && !this.skipSaveCheck) {
+      // 阻止页面卸载，显示保存弹窗
       wx.showModal({
         title: '提示',
         content: '您有未保存的修改，是否保存？',
@@ -943,10 +938,17 @@ Page({
         cancelText: '不保存',
         success: (res) => {
           if (res.confirm) {
+            // 用户选择保存，先保存再返回
             this.onSave()
+          } else {
+            // 用户选择不保存，直接返回
+            this.skipSaveCheck = true
+            this.navigateBack()
           }
         }
       })
+      // 阻止页面卸载
+      return false
     }
   },
 
@@ -1226,14 +1228,14 @@ Page({
 
   // 播放音频并显示控制界面
   playAudioWithControl(audioPath) {
-    // 设置当前音频路径并显示控制弹窗
+    // 设置当前音频路径并显示控制弹窗，默认不播放
     this.setData({
       currentAudioPath: audioPath,
-      showAudioControlModal: true
+      showAudioControlModal: true,
+      isAudioPlaying: false
     })
     
-    // 开始播放
-    this.playAudio(audioPath)
+    // 不自动开始播放，让用户手动点击播放
   },
 
   // 播放音频

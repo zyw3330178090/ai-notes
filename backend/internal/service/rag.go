@@ -526,7 +526,7 @@ func (s *RAGService) generateAnswer(question, context string) (string, error) {
 5. 保持客观中立的语气
 6. 直接回答问题，不要添加任何与回答不相关的说明文字
 7. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
-8. 返回格式使用文本，不要有#、*等md格式的符号`,
+8. 返回格式使用纯文本，千万不要有#、*、**、***、****、*****等md格式的符号`,
 		},
 		{
 			Role:    "user",
@@ -569,7 +569,7 @@ func (s *RAGService) RAGQueryStream(userID uint, question string, responseChan c
 6. 直接回答问题，不要添加任何与回答不相关的说明文字
 7. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
 8. 返回格式使用普通文字，不要使用md格式，不要包含#、*等md格式的符号
-9. 注意严格遵守用户的需求来分析笔记`,
+9. 注意严格遵守用户的需求来分析笔记，生成答案`,
 		},
 		{
 			Role:    "user",

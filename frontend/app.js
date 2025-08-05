@@ -1,7 +1,7 @@
 // app.js
 App({
   globalData: {
-    baseUrl: 'http://127.0.0.1:8080/api/v1',
+    baseUrl: 'http://10.30.10.234:8080/api/v1',
     token: null,
     userInfo: null,
     needRefreshNotes: false,    // 添加笔记刷新标记
@@ -346,6 +346,23 @@ App({
       })
       this.globalData.notesCache = notes
       this.globalData.lastCacheUpdate = Date.now()
+    }
+  },
+
+  // 更新单个笔记缓存
+  updateNoteInCache(updatedNote) {
+    if (this.globalData.notesCache && updatedNote && updatedNote.id) {
+      const notes = this.globalData.notesCache.map(note => {
+        if (note && note.id === updatedNote.id) {
+          return { ...note, ...updatedNote }
+        }
+        return note
+      })
+      this.globalData.notesCache = notes
+      this.globalData.lastCacheUpdate = Date.now()
+      console.log('笔记缓存已更新:', updatedNote.id)
+    } else {
+      console.warn('updateNoteInCache: 参数无效或缓存不存在', updatedNote)
     }
   }
 }) 

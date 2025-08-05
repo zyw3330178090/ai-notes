@@ -1,9 +1,13 @@
 package service
 
 import (
+	"ainotes/internal/model"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 // MindMapNode 思维导图节点
@@ -16,6 +20,7 @@ type MindMapNode struct {
 
 // MindMapRequest 生成思维导图的请求
 type MindMapRequest struct {
+	NoteID  uint   `json:"note_id"`
 	Title   string `json:"title"`
 	Content string `json:"content"`
 }
@@ -28,18 +33,74 @@ type MindMapResponse struct {
 
 // MindMapService 思维导图服务
 type MindMapService struct {
+	db        *gorm.DB
 	aiService *AIService
 }
 
 // NewMindMapService 创建思维导图服务实例
-func NewMindMapService(aiService *AIService) *MindMapService {
+func NewMindMapService(db *gorm.DB, aiService *AIService) *MindMapService {
 	return &MindMapService{
+		db:        db,
 		aiService: aiService,
 	}
 }
 
-// GenerateMindMap 生成思维导图
+// GenerateMindMap 生成思维导图（带缓存功能）
 func (s *MindMapService) GenerateMindMap(req *MindMapRequest) (*MindMapResponse, error) {
+	// 首先检查数据库中是否已有缓存
+	if req.NoteID > 0 {
+		cachedMindMap, err := s.GetMindMapByNoteID(req.NoteID)
+		if err == nil && cachedMindMap != nil {
+			// 返回缓存的数据
+			var structure MindMapNode
+			if err := json.Unmarshal([]byte(cachedMindMap.Data), &structure); err == nil {
+				mermaidCode := s.generateMermaidCode(&structure)
+				return &MindMapResponse{
+					MermaidCode: mermaidCode,
+					Structure:   structure,
+				}, nil
+			}
+		}
+	}
+
+	// 如果没有缓存，生成新的思维导图
+	response, err := s.generateMindMapFromContent(req.Title, req.Content)
+	if err != nil {
+		return nil, err
+	}
+
+	// 保存到数据库
+	if req.NoteID > 0 {
+		if err := s.SaveMindMap(req.NoteID, response.Structure); err != nil {
+			fmt.Printf("保存思维导图到数据库失败: %v\n", err)
+			// 即使保存失败，也返回生成的结果
+		}
+	}
+
+	return response, nil
+}
+
+// RegenerateMindMap 重新生成思维导图（强制生成新的）
+func (s *MindMapService) RegenerateMindMap(req *MindMapRequest) (*MindMapResponse, error) {
+	// 强制生成新的思维导图
+	response, err := s.generateMindMapFromContent(req.Title, req.Content)
+	if err != nil {
+		return nil, err
+	}
+
+	// 保存到数据库（覆盖现有缓存）
+	if req.NoteID > 0 {
+		if err := s.SaveMindMap(req.NoteID, response.Structure); err != nil {
+			fmt.Printf("保存思维导图到数据库失败: %v\n", err)
+			// 即使保存失败，也返回生成的结果
+		}
+	}
+
+	return response, nil
+}
+
+// generateMindMapFromContent 从内容生成思维导图
+func (s *MindMapService) generateMindMapFromContent(title, content string) (*MindMapResponse, error) {
 	// 构建AI提示
 	prompt := fmt.Sprintf(`请分析以下文本，生成思维导图的结构。要求：
 1. 提取核心主题和关键概念
@@ -63,7 +124,7 @@ func (s *MindMapService) GenerateMindMap(req *MindMapRequest) (*MindMapResponse,
 
 标题：%s
 
-内容：%s`, req.Title, req.Content)
+内容：%s`, title, content)
 
 	// 调用AI服务
 	messages := []ChatMessage{
@@ -128,6 +189,82 @@ func (s *MindMapService) GenerateMindMap(req *MindMapRequest) (*MindMapResponse,
 		MermaidCode: mermaidCode,
 		Structure:   mindMap,
 	}, nil
+}
+
+// GetMindMapByNoteID 根据笔记ID获取思维导图
+func (s *MindMapService) GetMindMapByNoteID(noteID uint) (*model.MindMap, error) {
+	var mindMap model.MindMap
+	err := s.db.Where("note_id = ?", noteID).First(&mindMap).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &mindMap, nil
+}
+
+// SaveMindMap 保存思维导图到数据库
+func (s *MindMapService) SaveMindMap(noteID uint, structure MindMapNode) error {
+	// 序列化思维导图数据
+	data, err := json.Marshal(structure)
+	if err != nil {
+		return fmt.Errorf("序列化思维导图数据失败: %v", err)
+	}
+
+	// 检查是否已存在
+	var existingMindMap model.MindMap
+	err = s.db.Where("note_id = ?", noteID).First(&existingMindMap).Error
+
+	if err == gorm.ErrRecordNotFound {
+		// 创建新的思维导图记录
+		mindMap := model.MindMap{
+			NoteID: noteID,
+			Data:   string(data),
+		}
+		return s.db.Create(&mindMap).Error
+	} else if err != nil {
+		return err
+	} else {
+		// 更新现有记录
+		existingMindMap.Data = string(data)
+		existingMindMap.UpdatedAt = time.Now()
+		return s.db.Save(&existingMindMap).Error
+	}
+}
+
+// UpdateMindMap 更新思维导图
+func (s *MindMapService) UpdateMindMap(noteID uint, structure MindMapNode) error {
+	// 序列化思维导图数据
+	data, err := json.Marshal(structure)
+	if err != nil {
+		return fmt.Errorf("序列化思维导图数据失败: %v", err)
+	}
+
+	// 检查是否已存在
+	var existingMindMap model.MindMap
+	err = s.db.Where("note_id = ?", noteID).First(&existingMindMap).Error
+
+	if err == gorm.ErrRecordNotFound {
+		// 创建新的思维导图记录
+		mindMap := model.MindMap{
+			NoteID: noteID,
+			Data:   string(data),
+		}
+		return s.db.Create(&mindMap).Error
+	} else if err != nil {
+		return err
+	} else {
+		// 更新现有记录
+		existingMindMap.Data = string(data)
+		existingMindMap.UpdatedAt = time.Now()
+		return s.db.Save(&existingMindMap).Error
+	}
+}
+
+// DeleteMindMapByNoteID 根据笔记ID删除思维导图
+func (s *MindMapService) DeleteMindMapByNoteID(noteID uint) error {
+	return s.db.Where("note_id = ?", noteID).Delete(&model.MindMap{}).Error
 }
 
 // generateMermaidCode 生成Mermaid格式的思维导图代码

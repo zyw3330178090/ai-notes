@@ -1,15 +1,5 @@
 <!--pages/editor/index.wxml-->
 <view class="container">
-  <!-- 自定义导航栏 -->
-  <view class="custom-nav">
-    <view class="nav-content">
-      <view class="back-btn" bindtap="onCancel">
-        <text class="back-icon">←</text>
-      </view>
-      <text class="nav-title">编辑笔记</text>
-    </view>
-  </view>
-
   <!-- 笔记内容 -->
   <view class="editor-content">
     <!-- 标题输入 -->
@@ -38,36 +28,6 @@
     
     <!-- 内容区域 -->
     <view class="content-area">
-      <!-- 富文本工具栏 -->
-      <view class="toolbar" wx:if="{{isEditing}}">
-        <view class="toolbar-item" bindtap="onFormat" data-format="bold">
-          <text class="iconfont">B</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="italic">
-          <text class="iconfont">I</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="underline">
-          <text class="iconfont">U</text>
-        </view>
-        <view class="toolbar-divider"></view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="header">
-          <text class="iconfont">H</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="list">
-          <text class="iconfont">•</text>
-        </view>
-        <view class="toolbar-divider"></view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="left">
-          <text class="iconfont">←</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="center">
-          <text class="iconfont">↔</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="right">
-          <text class="iconfont">→</text>
-        </view>
-      </view>
-
       <!-- 内容显示/编辑区域 -->
       <scroll-view 
         class="content-scroll" 
@@ -221,10 +181,6 @@
           <view class="control-btn {{isAudioPlaying ? 'pause' : 'play'}}" bindtap="playAudio" data-audio-path="{{currentAudioPath}}">
             <text class="control-icon">{{isAudioPlaying ? '⏸️' : '▶️'}}</text>
             <text class="control-text">{{isAudioPlaying ? '暂停' : '播放'}}</text>
-          </view>
-          <view class="control-btn stop" bindtap="stopAudio">
-            <text class="control-icon">⏹️</text>
-            <text class="control-text">退出</text>
           </view>
           <view class="control-btn download" bindtap="downloadAudio" data-audio-path="{{currentAudioPath}}">
             <text class="control-icon">⬇️</text>

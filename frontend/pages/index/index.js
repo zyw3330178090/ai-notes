@@ -54,8 +54,8 @@ Page({
         this.filterAndDisplayNotes()
         app.globalData.newNoteData = null
       } else {
-        // 清除缓存并强制刷新
-        this.clearCache()
+        // 编辑模式或需要强制刷新：重新加载数据
+        console.log('编辑模式或强制刷新：重新加载数据')
         this.loadCategories()
         this.loadNotes(true) // 强制刷新
       }
@@ -89,7 +89,8 @@ Page({
         this.filterAndDisplayNotes()
         app.globalData.newNoteData = null
       } else {
-        this.clearCache() // 清除缓存
+        // 编辑模式或需要强制刷新：重新加载数据
+        console.log('Tab点击编辑模式或强制刷新：重新加载数据')
         this.loadCategories()
         this.loadNotes(true) // 强制刷新
       }
@@ -252,15 +253,19 @@ Page({
     const endIndex = startIndex + this.data.pageSize
     const pageNotes = filteredNotes.slice(startIndex, endIndex)
     
+    // 如果是第一页，直接设置；如果是加载更多，追加到现有列表
+    const newNotes = this.data.page === 1 ? pageNotes : [...this.data.notes, ...pageNotes]
+    
     this.setData({
-      notes: pageNotes,
+      notes: newNotes,
       hasMore: endIndex < filteredNotes.length
     })
     
     console.log('筛选显示笔记:', {
       total: this.data.allNotes.length,
       filtered: filteredNotes.length,
-      displayed: pageNotes.length,
+      displayed: newNotes.length,
+      page: this.data.page,
       category: this.data.selectedCategoryId,
       keyword: this.data.keyword
     })

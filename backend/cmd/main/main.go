@@ -39,7 +39,7 @@ func main() {
 	}
 
 	// 自动迁移数据库表结构
-	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.AudioSetting{}, &model.ChatSession{}, &model.ChatMessage{}); err != nil {
+	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.ChatSession{}, &model.ChatMessage{}, &model.Podcast{}, &model.MindMap{}); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -47,12 +47,24 @@ func main() {
 	userService := service.NewUserService(database.DB)
 	aiService := service.NewAIService()
 	ragService := service.NewRAGService(database.DB, aiService)
-	ttsService := service.NewTTSService(database.DB)
-	noteService := service.NewNoteService(database.DB, ragService, aiService, ttsService)
-	mindMapService := service.NewMindMapService(aiService)
 	categoryService := service.NewCategoryService(database.DB)
 	uploadService := service.NewUploadService()
 	chatSessionService := service.NewChatSessionService()
+
+	// 创建播客服务（先创建，因为TTS服务需要它）
+	podcastService := service.NewPodcastService(database.DB, nil) // 临时传入nil，稍后设置
+
+	// 创建TTS服务
+	ttsService := service.NewTTSService(database.DB, podcastService)
+
+	// 设置播客服务的TTS服务引用
+	podcastService.SetTTSService(ttsService)
+
+	// 创建思维导图服务
+	mindMapService := service.NewMindMapService(database.DB, aiService)
+
+	// 创建笔记服务
+	noteService := service.NewNoteService(database.DB, ragService, aiService, ttsService, podcastService, mindMapService)
 
 	// 初始化处理器
 	userHandler := api.NewUserHandler(userService)
@@ -63,7 +75,8 @@ func main() {
 	categoryHandler := api.NewCategoryHandler(categoryService)
 	uploadHandler := api.NewUploadHandler(uploadService)
 	chatSessionHandler := api.NewChatSessionHandler(chatSessionService)
-	ttsHandler := api.NewTTSHandler(ttsService, noteService)
+	ttsHandler := api.NewTTSHandler(ttsService, noteService, podcastService)
+	podcastHandler := api.NewPodcastHandler(podcastService, noteService)
 
 	// 设置路由
 	r := gin.Default()
@@ -124,6 +137,8 @@ func main() {
 
 			// 思维导图相关
 			auth.POST("/mindmap", mindMapHandler.GenerateMindMap)
+			auth.POST("/mindmap/regenerate", mindMapHandler.RegenerateMindMap)
+			auth.PUT("/mindmap/update", mindMapHandler.UpdateMindMap)
 
 			// 分类相关
 			auth.GET("/categories", categoryHandler.GetCategories)
@@ -147,6 +162,10 @@ func main() {
 			// TTS相关
 			auth.GET("/tts/voices", ttsHandler.GetVoices)
 			auth.POST("/tts/generate", ttsHandler.GenerateSpeech)
+
+			// 播客相关
+			auth.GET("/podcasts/notes/:noteId", podcastHandler.GetPodcast)
+			auth.GET("/podcasts/notes/:noteId/all", podcastHandler.GetPodcasts)
 		}
 	}
 
@@ -160,7 +179,7 @@ func main() {
 	}
 
 	log.Printf("服务器启动在 :%d", port)
-	if err := r.Run(fmt.Sprintf(":%d", port)); err != nil {
+	if err := r.Run(fmt.Sprintf("0.0.0.0:%d", port)); err != nil {
 		log.Fatalf("服务器启动失败: %v", err)
 	}
 }

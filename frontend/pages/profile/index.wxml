@@ -8,7 +8,7 @@
   <view class="profile-header">
     <!-- 头像部分 -->
     <view class="avatar-section">
-      <image class="avatar" src="{{userInfo.avatar || '/assets/images/default-avatar.png'}}" mode="aspectFill" />
+      <image class="avatar" src="{{tempAvatar || userInfo.avatar || '/assets/images/default-avatar.png'}}" mode="aspectFill" />
       <view class="edit-avatar" wx:if="{{isEditing}}" bindtap="chooseAvatar">更换头像</view>
     </view>
     
@@ -16,7 +16,7 @@
     <view class="user-info">
       <view class="nickname-section">
         <text wx:if="{{!isEditing}}" class="nickname">{{userInfo.username || '未设置昵称'}}</text>
-        <input wx:if="{{isEditing}}" class="nickname-input" value="{{userInfo.username}}" placeholder="请输入昵称" bindinput="onUsernameInput" />
+        <input wx:if="{{isEditing}}" class="nickname-input" value="{{tempUsername}}" placeholder="请输入昵称" bindinput="onUsernameInput" />
       </view>
     </view>
   </view>

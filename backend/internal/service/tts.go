@@ -12,17 +12,17 @@ import (
 	"time"
 
 	"ainotes/internal/config"
-	"ainotes/internal/model"
 
 	"gorm.io/gorm"
 )
 
 type TTSService struct {
 	// 播客生成队列
-	podcastQueue chan PodcastTask
-	workerWg     sync.WaitGroup
-	stopChan     chan struct{}
-	db           *gorm.DB // 直接使用数据库连接
+	podcastQueue   chan PodcastTask
+	workerWg       sync.WaitGroup
+	stopChan       chan struct{}
+	db             *gorm.DB // 直接使用数据库连接
+	podcastService *PodcastService
 }
 
 // PodcastTask 播客生成任务
@@ -60,11 +60,12 @@ type TTSVoice struct {
 }
 
 // NewTTSService 创建TTS服务实例
-func NewTTSService(db *gorm.DB) *TTSService {
+func NewTTSService(db *gorm.DB, podcastService *PodcastService) *TTSService {
 	service := &TTSService{
-		podcastQueue: make(chan PodcastTask, 50),
-		stopChan:     make(chan struct{}),
-		db:           db,
+		podcastQueue:   make(chan PodcastTask, 50),
+		stopChan:       make(chan struct{}),
+		db:             db,
+		podcastService: podcastService,
 	}
 
 	// 启动播客生成工作协程
@@ -100,16 +101,32 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 	fmt.Printf("[Worker %d] 开始生成播客: 笔记ID=%d, 用户ID=%d, 音色=%s\n",
 		workerID, task.NoteID, task.UserID, task.Voice)
 
+	// 确保播客记录存在，如果不存在则创建
+	if err := s.podcastService.CreatePodcastTask(task.NoteID, task.Voice); err != nil {
+		fmt.Printf("[Worker %d] 创建播客任务失败: 笔记ID=%d, 错误=%v\n",
+			workerID, task.NoteID, err)
+		return
+	}
+
+	// 更新状态为处理中
+	if err := s.podcastService.UpdatePodcastStatus(task.NoteID, task.Voice, "processing"); err != nil {
+		fmt.Printf("[Worker %d] 更新播客状态失败: 笔记ID=%d, 错误=%v\n",
+			workerID, task.NoteID, err)
+		return
+	}
+
 	// 生成语音文件
 	audioPath, err := s.GenerateSpeech(task.Text, task.Voice)
 	if err != nil {
 		fmt.Printf("[Worker %d] 播客生成失败: 笔记ID=%d, 错误=%v\n",
 			workerID, task.NoteID, err)
+		// 更新状态为失败
+		s.podcastService.UpdatePodcastStatus(task.NoteID, task.Voice, "failed")
 		return
 	}
 
 	// 更新数据库中的播客信息
-	if err := s.updatePodcastInfo(task.NoteID, audioPath, task.Voice); err != nil {
+	if err := s.podcastService.UpdatePodcastAudio(task.NoteID, task.Voice, audioPath); err != nil {
 		fmt.Printf("[Worker %d] 更新播客信息失败: 笔记ID=%d, 错误=%v\n",
 			workerID, task.NoteID, err)
 		return
@@ -117,18 +134,6 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 
 	fmt.Printf("[Worker %d] 播客生成成功: 笔记ID=%d, 路径=%s\n",
 		workerID, task.NoteID, audioPath)
-}
-
-// updatePodcastInfo 更新播客信息到数据库
-func (s *TTSService) updatePodcastInfo(noteID uint, audioPath, voice string) error {
-	now := time.Now()
-	updateData := map[string]interface{}{
-		"podcast_url":          audioPath,
-		"podcast_voice":        voice,
-		"podcast_generated_at": &now,
-	}
-
-	return s.db.Model(&model.Note{}).Where("id = ?", noteID).Updates(updateData).Error
 }
 
 // QueuePodcastGeneration 将播客生成任务加入队列

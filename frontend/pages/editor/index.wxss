@@ -7,38 +7,7 @@
   background: #f5f5f5;
 }
 
-/* 自定义导航栏 */
-.custom-nav {
-  background: #fff;
-  border-bottom: 1rpx solid #eee;
-  padding: 20rpx 0;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  flex-shrink: 0;
-}
 
-.nav-content {
-  display: flex;
-  align-items: center;
-  padding: 0 30rpx;
-}
-
-.back-btn {
-  padding: 10rpx;
-  margin-right: 20rpx;
-}
-
-.back-icon {
-  font-size: 36rpx;
-  color: #333;
-}
-
-.nav-title {
-  font-size: 32rpx;
-  font-weight: 500;
-  color: #333;
-}
 
 /* 编辑器内容区域 */
 .editor-content {
@@ -115,44 +84,7 @@
   min-height: 0;
 }
 
-/* 工具栏样式 */
-.toolbar {
-  display: flex;
-  align-items: center;
-  padding: 20rpx;
-  border-bottom: 1rpx solid #eee;
-  background: #f8f8f8;
-}
 
-.toolbar-item {
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 10rpx;
-  border-radius: 6rpx;
-  background: #fff;
-  border: 1rpx solid #ddd;
-}
-
-.toolbar-item.active {
-  background: #007aff;
-  color: #fff;
-  border-color: #007aff;
-}
-
-.toolbar-divider {
-  width: 1rpx;
-  height: 40rpx;
-  background: #ddd;
-  margin: 0 10rpx;
-}
-
-.iconfont {
-  font-size: 24rpx;
-  font-weight: bold;
-}
 
 /* 内容滚动区域 */
 .content-scroll {
@@ -183,6 +115,9 @@
   background: #fff;
   border-top: 1rpx solid #eee;
   flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(100% - 60rpx);
+  margin: 0 30rpx;
 }
 
 .btn {
@@ -219,6 +154,7 @@
   transform-origin: bottom right;
   transition: transform 0.3s ease;
   z-index: 1000;
+  
 }
 
 .feature-panel.show {
@@ -260,15 +196,15 @@
 .feature-btn {
   position: fixed;
   bottom: 30rpx;
-  right: 30rpx;
-  width: 100rpx;
-  height: 100rpx;
+  right: 0rpx;
+  width: 90rpx;
+  height: 90rpx;
   background: #007aff;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(0,122,255,0.3);
+  box-shadow: 0 20rpx 32rpx rgba(0,122,255,0.3);
   transition: all 0.3s ease;
   z-index: 1001;
 }

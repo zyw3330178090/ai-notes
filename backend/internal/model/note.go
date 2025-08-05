@@ -52,16 +52,14 @@ type Note struct {
 	SourceType string `gorm:"type:varchar(20);comment:'来源类型：manual/wechat/bilibili'" json:"source_type"`
 	SourceURL  string `gorm:"type:text;comment:'原始链接或OSS地址'" json:"source_url"`
 
-	// 播客相关字段
-	PodcastURL         string     `gorm:"type:varchar(500);comment:'播客音频文件URL'" json:"podcast_url,omitempty"`
-	PodcastVoice       string     `gorm:"type:varchar(50);comment:'播客使用的音色'" json:"podcast_voice,omitempty"`
-	PodcastGeneratedAt *time.Time `gorm:"comment:'播客生成时间'" json:"podcast_generated_at,omitempty"`
-
 	// RAG检索相关字段
 	ContentVector   Vector     `gorm:"type:json;comment:'内容向量化字段，用于RAG检索'" json:"content_vector,omitempty"`
 	TitleVector     Vector     `gorm:"type:json;comment:'标题向量化字段，用于RAG检索'" json:"title_vector,omitempty"`
 	VectorUpdatedAt *time.Time `gorm:"comment:'向量更新时间'" json:"vector_updated_at,omitempty"`
 	VectorStatus    string     `gorm:"type:varchar(20);default:'pending';comment:'向量状态：pending/processing/completed/failed'" json:"vector_status,omitempty"`
+
+	// 关联关系
+	Podcasts []Podcast `gorm:"foreignKey:NoteID" json:"podcasts,omitempty"`
 }
 
 // TableName 指定表名

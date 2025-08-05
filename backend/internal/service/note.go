@@ -4,8 +4,6 @@ import (
 	"ainotes/internal/model"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -14,10 +12,12 @@ import (
 
 // NoteService 笔记服务
 type NoteService struct {
-	db         *gorm.DB
-	ragService *RAGService
-	aiService  *AIService  // 添加AI服务，用于生成摘要
-	ttsService *TTSService // 添加TTS服务，用于生成播客
+	db             *gorm.DB
+	ragService     *RAGService
+	aiService      *AIService      // 添加AI服务，用于生成摘要
+	ttsService     *TTSService     // 添加TTS服务，用于生成播客
+	podcastService *PodcastService // 添加播客服务
+	mindMapService *MindMapService // 添加思维导图服务
 	// 异步处理相关
 	vectorQueue chan vectorTask
 	workerWg    sync.WaitGroup
@@ -32,14 +32,16 @@ type vectorTask struct {
 }
 
 // NewNoteService 创建笔记服务实例
-func NewNoteService(db *gorm.DB, ragService *RAGService, aiService *AIService, ttsService *TTSService) *NoteService {
+func NewNoteService(db *gorm.DB, ragService *RAGService, aiService *AIService, ttsService *TTSService, podcastService *PodcastService, mindMapService *MindMapService) *NoteService {
 	service := &NoteService{
-		db:          db,
-		ragService:  ragService,
-		aiService:   aiService,
-		ttsService:  ttsService,
-		vectorQueue: make(chan vectorTask, 100),
-		stopChan:    make(chan struct{}),
+		db:             db,
+		ragService:     ragService,
+		aiService:      aiService,
+		ttsService:     ttsService,
+		podcastService: podcastService,
+		mindMapService: mindMapService,
+		vectorQueue:    make(chan vectorTask, 100),
+		stopChan:       make(chan struct{}),
 	}
 
 	// 启动向量处理工作协程
@@ -124,6 +126,30 @@ func (s *NoteService) queueVectorTask(noteID, userID uint, action string) {
 	}
 }
 
+// queuePodcastGeneration 将播客生成任务加入队列
+func (s *NoteService) queuePodcastGeneration(noteID, userID uint, title, content string) {
+	// 构建要转换的文本（标题 + 内容）
+	text := title
+	if content != "" {
+		if text != "" {
+			text += "。"
+		}
+		text += content
+	}
+
+	if text == "" {
+		return
+	}
+
+	// 生成男声播客
+	s.ttsService.QueuePodcastGeneration(noteID, userID, text, "Ethan")
+	fmt.Printf("男声播客生成任务已加入队列: 笔记ID=%d\n", noteID)
+
+	// 生成女声播客
+	s.ttsService.QueuePodcastGeneration(noteID, userID, text, "Serena")
+	fmt.Printf("女声播客生成任务已加入队列: 笔记ID=%d\n", noteID)
+}
+
 // Stop 停止服务
 func (s *NoteService) Stop() {
 	close(s.stopChan)
@@ -171,22 +197,8 @@ func (s *NoteService) CreateNote(userID uint, req *CreateNoteRequest) (*model.No
 	// 立即将向量生成任务加入队列，不等待执行
 	s.queueVectorTask(note.ID, userID, "create")
 
-	// 自动生成播客（使用默认音色）
-	// 构建要转换的文本（标题 + 内容）
-	text := note.Title
-	if note.Content != "" {
-		if text != "" {
-			text += "。"
-		}
-		text += note.Content
-	}
-
-	if text != "" {
-		// 使用默认音色生成播客
-		defaultVoice := "Ethan" // 默认使用男声
-		s.ttsService.QueuePodcastGeneration(note.ID, userID, text, defaultVoice)
-		fmt.Printf("自动生成播客任务已加入队列: 笔记ID=%d, 音色=%s\n", note.ID, defaultVoice)
-	}
+	// 自动生成男声和女声播客
+	s.queuePodcastGeneration(note.ID, userID, note.Title, note.Content)
 
 	return note, nil
 }
@@ -253,13 +265,7 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 	// 如果内容发生变化，清空摘要
 	if contentChanged {
 		updateData["summary"] = ""
-	}
-
-	// 如果标题或内容发生变化，清空播客信息（需要重新生成）
-	if titleChanged || contentChanged {
-		updateData["podcast_url"] = ""
-		updateData["podcast_voice"] = ""
-		updateData["podcast_generated_at"] = nil
+		// 注意：不再删除思维导图缓存，保持思维导图的稳定性
 	}
 
 	result := s.db.Model(&model.Note{}).Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).Updates(updateData)
@@ -275,23 +281,16 @@ func (s *NoteService) UpdateNote(userID, noteID uint, req *UpdateNoteRequest) er
 	// 立即将向量更新任务加入队列，不等待执行
 	s.queueVectorTask(noteID, userID, "update")
 
-	// 如果内容发生变化，自动重新生成播客
+	// 如果内容发生变化，重新生成播客
 	if titleChanged || contentChanged {
-		// 构建要转换的文本（标题 + 内容）
-		text := req.Title
-		if req.Content != "" {
-			if text != "" {
-				text += "。"
-			}
-			text += req.Content
+		// 先删除旧的播客文件
+		if err := s.podcastService.DeletePodcastFiles(noteID); err != nil {
+			fmt.Printf("删除笔记 %d 的旧播客文件失败: %v\n", noteID, err)
+			// 继续执行，不因为删除失败而停止
 		}
 
-		if text != "" {
-			// 使用默认音色重新生成播客
-			defaultVoice := "Ethan" // 默认使用男声
-			s.ttsService.QueuePodcastGeneration(noteID, userID, text, defaultVoice)
-			fmt.Printf("自动重新生成播客任务已加入队列: 笔记ID=%d, 音色=%s\n", noteID, defaultVoice)
-		}
+		// 重新生成播客
+		s.queuePodcastGeneration(noteID, userID, req.Title, req.Content)
 	}
 
 	return nil
@@ -357,6 +356,12 @@ func (s *NoteService) RestoreNote(userID, noteID uint) error {
 
 // PermanentlyDeleteNote 彻底删除笔记（物理删除）
 func (s *NoteService) PermanentlyDeleteNote(userID, noteID uint) error {
+	// 删除播客音频文件和数据库记录
+	if err := s.podcastService.DeletePodcastFiles(noteID); err != nil {
+		return fmt.Errorf("删除播客文件失败: %v", err)
+	}
+
+	// 删除笔记
 	result := s.db.Where("id = ? AND user_id = ? AND is_deleted = 1", noteID, userID).Delete(&model.Note{})
 	if result.Error != nil {
 		return result.Error
@@ -397,6 +402,15 @@ func (s *NoteService) BatchRestoreNotes(userID uint, noteIDs []uint) error {
 
 // BatchPermanentlyDeleteNotes 批量彻底删除笔记
 func (s *NoteService) BatchPermanentlyDeleteNotes(userID uint, noteIDs []uint) error {
+	// 先删除每个笔记的播客文件
+	for _, noteID := range noteIDs {
+		if err := s.podcastService.DeletePodcastFiles(noteID); err != nil {
+			fmt.Printf("删除笔记 %d 的播客文件失败: %v\n", noteID, err)
+			// 继续删除其他笔记，不因为单个失败而停止
+		}
+	}
+
+	// 删除笔记
 	result := s.db.Where("id IN ? AND user_id = ? AND is_deleted = 1", noteIDs, userID).Delete(&model.Note{})
 	if result.Error != nil {
 		return result.Error
@@ -673,92 +687,4 @@ func (s *NoteService) GetNoteSummary(userID, noteID uint) (string, error) {
 
 	// 如果没有摘要，生成并返回
 	return s.GenerateNoteSummary(userID, noteID)
-}
-
-// GeneratePodcast 生成笔记播客
-func (s *NoteService) GeneratePodcast(userID, noteID uint, voice string) (string, error) {
-	// 获取笔记信息
-	note, err := s.GetNoteByID(userID, noteID)
-	if err != nil {
-		return "", err
-	}
-
-	// 检查是否已有播客且音色相同
-	if note.PodcastURL != "" && note.PodcastVoice == voice {
-		return note.PodcastURL, nil
-	}
-
-	// 构建要转换的文本（标题 + 内容）
-	text := note.Title
-	if note.Content != "" {
-		if text != "" {
-			text += "。"
-		}
-		text += note.Content
-	}
-
-	if text == "" {
-		return "", errors.New("笔记内容为空，无法生成播客")
-	}
-
-	// 如果音色不同，需要重新生成
-	if note.PodcastURL != "" && note.PodcastVoice != voice {
-		// 删除旧的播客文件
-		if err := s.deletePodcastFile(note.PodcastURL); err != nil {
-			fmt.Printf("删除旧播客文件失败: %v\n", err)
-		}
-	}
-
-	// 异步生成播客
-	s.ttsService.QueuePodcastGeneration(noteID, userID, text, voice)
-
-	// 返回临时响应，表示正在生成
-	return "", nil
-}
-
-// GetPodcast 获取笔记播客（如果不存在则生成）
-func (s *NoteService) GetPodcast(userID, noteID uint, voice string) (string, error) {
-	// 获取笔记信息
-	note, err := s.GetNoteByID(userID, noteID)
-	if err != nil {
-		return "", err
-	}
-
-	// 如果已有播客且音色相同，直接返回
-	if note.PodcastURL != "" && note.PodcastVoice == voice {
-		return note.PodcastURL, nil
-	}
-
-	// 如果没有播客或音色不同，生成新的播客
-	return s.GeneratePodcast(userID, noteID, voice)
-}
-
-// UpdatePodcastInfo 更新播客信息（由TTS服务调用）
-func (s *NoteService) UpdatePodcastInfo(noteID uint, audioPath, voice string) error {
-	now := time.Now()
-	updateData := map[string]interface{}{
-		"podcast_url":          audioPath,
-		"podcast_voice":        voice,
-		"podcast_generated_at": &now,
-	}
-
-	return s.db.Model(&model.Note{}).Where("id = ?", noteID).Updates(updateData).Error
-}
-
-// deletePodcastFile 删除播客文件
-func (s *NoteService) deletePodcastFile(podcastURL string) error {
-	if podcastURL == "" {
-		return nil
-	}
-
-	// 构建完整的文件路径
-	filePath := filepath.Join("uploads", podcastURL)
-
-	// 检查文件是否存在
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		return nil // 文件不存在，不需要删除
-	}
-
-	// 删除文件
-	return os.Remove(filePath)
 }
