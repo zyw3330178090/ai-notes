@@ -237,15 +237,46 @@ Page({
     })
   },
 
+  // 点击空白区域退出选择框
+  onBackgroundTap(e) {
+    // 检查点击的是否是节点
+    if (e.target.id && e.target.id.startsWith('node-')) {
+      return // 如果点击的是节点，不处理
+    }
+    
+    // 点击空白区域，关闭节点菜单
+    this.setData({
+      showNodeMenu: false,
+      selectedNode: null
+    })
+  },
+
   // 添加子节点
-  onAddChild(e) {
-    const parentNode = e.currentTarget.dataset.node
+  onAddChild() {
+    const { selectedNode } = this.data
+    if (!selectedNode) {
+      wx.showToast({
+        title: '请先选择节点',
+        icon: 'none'
+      })
+      return
+    }
+    
+    // 检查节点层级，第4层节点不能添加子节点
+    if (selectedNode.level >= 4) {
+      wx.showToast({
+        title: '该节点已达到最大层级',
+        icon: 'none'
+      })
+      return
+    }
+    
     this.setData({
       showNodeMenu: false,
       showEditModal: true,
       editModalTitle: '添加子节点',
       editingText: '',
-      editingNode: parentNode
+      editingNode: selectedNode
     })
   },
 

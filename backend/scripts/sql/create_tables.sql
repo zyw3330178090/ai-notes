@@ -57,6 +57,24 @@ CREATE TABLE IF NOT EXISTS `notes` (
   CONSTRAINT `fk_notes_category_id` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='笔记表';
 
+-- 向量表
+CREATE TABLE IF NOT EXISTS `vectors` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `note_id` bigint unsigned NOT NULL COMMENT '笔记ID',
+  `content_vector` json COMMENT '内容向量化字段，用于RAG检索',
+  `title_vector` json COMMENT '标题向量化字段，用于RAG检索',
+  `vector_updated_at` datetime(3) NULL DEFAULT NULL COMMENT '向量更新时间',
+  `vector_status` varchar(20) DEFAULT 'pending' COMMENT '向量状态：pending/processing/completed/failed',
+  `created_at` datetime(3) NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` datetime(3) NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_note_id` (`note_id`),
+  KEY `idx_vector_status` (`vector_status`),
+  KEY `idx_vector_updated_at` (`vector_updated_at`),
+  KEY `idx_created_at` (`created_at`),
+  KEY `idx_updated_at` (`updated_at`),
+  CONSTRAINT `fk_vectors_note_id` FOREIGN KEY (`note_id`) REFERENCES `notes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='向量表';
 
 
 -- AI会话表

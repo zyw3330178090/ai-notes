@@ -142,6 +142,17 @@
   color: #fff;
 }
 
+.btn.refresh {
+  background: #f0f0f0;
+  color: #666;
+  border: 1px solid #d9d9d9;
+  margin-right: 10px;
+}
+
+.btn.refresh:active {
+  background: #e6e6e6;
+}
+
 /* AI功能面板 */
 .feature-panel {
   position: fixed;
@@ -527,4 +538,54 @@
 .control-text {
   font-size: 24rpx;
   font-weight: 500;
+}
+
+/* 播客状态样式 */
+.voice-status {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.status-completed {
+  color: #52c41a;
+}
+
+.status-processing {
+  color: #1890ff;
+}
+
+.status-pending {
+  color: #faad14;
+}
+
+.status-failed {
+  color: #ff4d4f;
+}
+
+.voice-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 15px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  margin: 5px;
+  background: #fff;
+  transition: all 0.3s;
+}
+
+.voice-option.selected {
+  border-color: #1890ff;
+  background: #f0f8ff;
+}
+
+.voice-option .voice-icon {
+  font-size: 24px;
+  margin-bottom: 5px;
+}
+
+.voice-option .voice-name {
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 5px;
 }

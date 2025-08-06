@@ -7,6 +7,9 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"ainotes/internal/config"
@@ -157,7 +160,13 @@ func (s *UserService) UpdateUserProfile(userID uint, req *UpdateUserProfileReque
 
 // UpdateUserAvatar 更新用户头像
 func (s *UserService) UpdateUserAvatar(userID uint, file *multipart.FileHeader) (string, error) {
-	// 上传头像到本地存储
+	// 获取用户当前头像信息
+	var user model.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return "", fmt.Errorf("获取用户信息失败: %v", err)
+	}
+
+	// 上传新头像到本地存储
 	avatarURL, err := s.uploadService.UploadAvatar(file, userID)
 	if err != nil {
 		return "", fmt.Errorf("上传头像失败: %v", err)
@@ -168,7 +177,52 @@ func (s *UserService) UpdateUserAvatar(userID uint, file *multipart.FileHeader) 
 		return "", fmt.Errorf("更新用户头像失败: %v", err)
 	}
 
+	// 删除旧头像文件
+	if user.Avatar != "" {
+		s.deleteOldAvatar(user.Avatar)
+	}
+
 	return avatarURL, nil
+}
+
+// deleteOldAvatar 删除旧头像文件
+func (s *UserService) deleteOldAvatar(avatarURL string) {
+	if avatarURL == "" {
+		return
+	}
+
+	fmt.Printf("准备删除旧头像: %s\n", avatarURL)
+
+	var relativePath string
+
+	// 处理不同格式的头像URL
+	if strings.HasPrefix(avatarURL, "http://localhost:8080/uploads/") {
+		// 完整URL格式: http://localhost:8080/uploads/user_123/1234567890.jpg
+		relativePath = strings.TrimPrefix(avatarURL, "http://localhost:8080/uploads/")
+	} else if strings.HasPrefix(avatarURL, "/uploads/") {
+		// 相对路径格式: /uploads/user_123/1234567890.jpg
+		relativePath = strings.TrimPrefix(avatarURL, "/uploads/")
+	} else {
+		fmt.Printf("头像URL格式不正确: %s\n", avatarURL)
+		return
+	}
+
+	// 使用配置中的上传目录路径
+	filePath := filepath.Join(s.uploadService.uploadDir, relativePath)
+
+	fmt.Printf("计算的文件路径: %s\n", filePath)
+
+	// 检查文件是否存在
+	if _, err := os.Stat(filePath); err == nil {
+		// 文件存在，删除它
+		if err := os.Remove(filePath); err != nil {
+			fmt.Printf("删除旧头像文件失败: %s, 错误: %v\n", filePath, err)
+		} else {
+			fmt.Printf("成功删除旧头像文件: %s\n", filePath)
+		}
+	} else {
+		fmt.Printf("文件不存在，无法删除: %s, 错误: %v\n", filePath, err)
+	}
 }
 
 // generateToken 生成JWT token

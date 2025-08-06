@@ -79,6 +79,7 @@ zhengyewei/
 - `users` - 用户表
 - `categories` - 分类表
 - `notes` - 笔记表
+- `vectors` - 向量表（存储笔记的向量化数据）
 - `chat_sessions` - AI会话表
 - `chat_messages` - AI消息表
 
@@ -115,6 +116,10 @@ mysql -u root -p -e "CREATE DATABASE ai_notes CHARACTER SET utf8mb4 COLLATE utf8
 # 初始化数据库表
 cd scripts
 ./init_database.sh
+
+# 如果是从旧版本升级，需要执行向量表迁移
+mysql -u root -p ai_notes < scripts/sql/migrate_vectors.sql
+mysql -u root -p ai_notes < scripts/sql/cleanup_notes_vectors.sql
 ```
 
 4. **配置环境**

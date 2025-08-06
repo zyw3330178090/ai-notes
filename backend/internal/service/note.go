@@ -110,7 +110,14 @@ func (s *NoteService) processVectorTask(task vectorTask, workerID int) {
 
 // updateVectorStatus 更新向量状态
 func (s *NoteService) updateVectorStatus(noteID uint, status string) {
-	if err := s.db.Model(&model.Note{}).Where("id = ?", noteID).Update("vector_status", status).Error; err != nil {
+	// 使用UPSERT操作更新vectors表的状态
+	sql := `INSERT INTO vectors (note_id, vector_status, created_at, updated_at) 
+			VALUES (?, ?, NOW(), NOW()) 
+			ON DUPLICATE KEY UPDATE 
+			vector_status = VALUES(vector_status), 
+			updated_at = VALUES(updated_at)`
+
+	if err := s.db.Exec(sql, noteID, status).Error; err != nil {
 		fmt.Printf("更新向量状态失败: 笔记ID=%d, 状态=%s, 错误=%v\n", noteID, status, err)
 	}
 }
@@ -343,10 +350,13 @@ func (s *NoteService) RestoreNote(userID, noteID uint) error {
 	}
 
 	// 检查并重新生成向量（如果向量为空）
-	var note model.Note
-	if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err == nil {
+	var vector model.VectorModel
+	if err := s.db.Where("note_id = ?", noteID).First(&vector).Error; err != nil {
+		// 如果向量记录不存在，创建向量任务
+		s.queueVectorTask(noteID, userID, "restore")
+	} else {
 		// 如果向量为空，重新生成
-		if len(note.ContentVector) == 0 || len(note.TitleVector) == 0 {
+		if len(vector.ContentVector) == 0 || len(vector.TitleVector) == 0 {
 			s.queueVectorTask(noteID, userID, "restore")
 		}
 	}
@@ -356,22 +366,40 @@ func (s *NoteService) RestoreNote(userID, noteID uint) error {
 
 // PermanentlyDeleteNote 彻底删除笔记（物理删除）
 func (s *NoteService) PermanentlyDeleteNote(userID, noteID uint) error {
+	// 开始事务
+	tx := s.db.Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
 	// 删除播客音频文件和数据库记录
 	if err := s.podcastService.DeletePodcastFiles(noteID); err != nil {
+		tx.Rollback()
 		return fmt.Errorf("删除播客文件失败: %v", err)
 	}
 
+	// 先删除对应的向量记录
+	if err := tx.Where("note_id = ?", noteID).Delete(&model.VectorModel{}).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("删除向量记录失败: %v", err)
+	}
+
 	// 删除笔记
-	result := s.db.Where("id = ? AND user_id = ? AND is_deleted = 1", noteID, userID).Delete(&model.Note{})
+	result := tx.Where("id = ? AND user_id = ? AND is_deleted = 1", noteID, userID).Delete(&model.Note{})
 	if result.Error != nil {
+		tx.Rollback()
 		return result.Error
 	}
 
 	if result.RowsAffected == 0 {
+		tx.Rollback()
 		return errors.New("笔记不存在或未被删除")
 	}
 
-	return nil
+	// 提交事务
+	return tx.Commit().Error
 }
 
 // BatchRestoreNotes 批量恢复笔记
@@ -388,10 +416,13 @@ func (s *NoteService) BatchRestoreNotes(userID uint, noteIDs []uint) error {
 	// 批量检查并重新生成向量（如果向量为空）
 	for _, noteID := range noteIDs {
 		// 检查笔记的向量是否为空
-		var note model.Note
-		if err := s.db.Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err == nil {
+		var vector model.VectorModel
+		if err := s.db.Where("note_id = ?", noteID).First(&vector).Error; err != nil {
+			// 如果向量记录不存在，创建向量任务
+			s.queueVectorTask(noteID, userID, "restore")
+		} else {
 			// 如果向量为空，重新生成
-			if len(note.ContentVector) == 0 || len(note.TitleVector) == 0 {
+			if len(vector.ContentVector) == 0 || len(vector.TitleVector) == 0 {
 				s.queueVectorTask(noteID, userID, "restore")
 			}
 		}
@@ -402,6 +433,14 @@ func (s *NoteService) BatchRestoreNotes(userID uint, noteIDs []uint) error {
 
 // BatchPermanentlyDeleteNotes 批量彻底删除笔记
 func (s *NoteService) BatchPermanentlyDeleteNotes(userID uint, noteIDs []uint) error {
+	// 开始事务
+	tx := s.db.Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
 	// 先删除每个笔记的播客文件
 	for _, noteID := range noteIDs {
 		if err := s.podcastService.DeletePodcastFiles(noteID); err != nil {
@@ -410,17 +449,26 @@ func (s *NoteService) BatchPermanentlyDeleteNotes(userID uint, noteIDs []uint) e
 		}
 	}
 
+	// 先删除对应的向量记录
+	if err := tx.Where("note_id IN ?", noteIDs).Delete(&model.VectorModel{}).Error; err != nil {
+		tx.Rollback()
+		return fmt.Errorf("删除向量记录失败: %v", err)
+	}
+
 	// 删除笔记
-	result := s.db.Where("id IN ? AND user_id = ? AND is_deleted = 1", noteIDs, userID).Delete(&model.Note{})
+	result := tx.Where("id IN ? AND user_id = ? AND is_deleted = 1", noteIDs, userID).Delete(&model.Note{})
 	if result.Error != nil {
+		tx.Rollback()
 		return result.Error
 	}
 
 	if result.RowsAffected == 0 {
+		tx.Rollback()
 		return errors.New("没有找到可删除的笔记")
 	}
 
-	return nil
+	// 提交事务
+	return tx.Commit().Error
 }
 
 // SearchNotes 搜索笔记（支持分类筛选和全文搜索）
@@ -620,18 +668,33 @@ func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*Fetch
 
 // GetNoteVectorStatus 获取笔记向量状态
 func (s *NoteService) GetNoteVectorStatus(userID, noteID uint) (map[string]interface{}, error) {
+	// 先获取笔记基本信息
 	var note model.Note
-	if err := s.db.Select("id, title, vector_status, vector_updated_at, content_vector, title_vector").Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err != nil {
+	if err := s.db.Select("id, title").Where("id = ? AND user_id = ? AND is_deleted = 0", noteID, userID).First(&note).Error; err != nil {
 		return nil, err
+	}
+
+	// 获取向量信息
+	var vector model.VectorModel
+	if err := s.db.Where("note_id = ?", noteID).First(&vector).Error; err != nil {
+		// 如果向量记录不存在，返回默认状态
+		return map[string]interface{}{
+			"note_id":            note.ID,
+			"title":              note.Title,
+			"vector_status":      "pending",
+			"vector_updated_at":  nil,
+			"has_content_vector": false,
+			"has_title_vector":   false,
+		}, nil
 	}
 
 	return map[string]interface{}{
 		"note_id":            note.ID,
 		"title":              note.Title,
-		"vector_status":      note.VectorStatus,
-		"vector_updated_at":  note.VectorUpdatedAt,
-		"has_content_vector": len(note.ContentVector) > 0,
-		"has_title_vector":   len(note.TitleVector) > 0,
+		"vector_status":      vector.VectorStatus,
+		"vector_updated_at":  vector.VectorUpdatedAt,
+		"has_content_vector": len(vector.ContentVector) > 0,
+		"has_title_vector":   len(vector.TitleVector) > 0,
 	}, nil
 }
 

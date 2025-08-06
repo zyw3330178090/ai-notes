@@ -245,9 +245,17 @@ func (s *RAGService) UpdateNoteVectors(noteID uint) error {
 		return fmt.Errorf("序列化内容向量失败: %v", err)
 	}
 
-	// 使用原生SQL更新，直接插入JSON字符串
-	sql := "UPDATE notes SET title_vector = ?, content_vector = ?, vector_updated_at = ?, vector_status = ? WHERE id = ?"
-	if err := s.db.Exec(sql, string(titleVectorJSON), string(contentVectorJSON), now, "completed", noteID).Error; err != nil {
+	// 使用原生SQL更新vectors表，使用UPSERT操作
+	sql := `INSERT INTO vectors (note_id, title_vector, content_vector, vector_updated_at, vector_status, created_at, updated_at) 
+			VALUES (?, ?, ?, ?, ?, ?, ?) 
+			ON DUPLICATE KEY UPDATE 
+			title_vector = VALUES(title_vector), 
+			content_vector = VALUES(content_vector), 
+			vector_updated_at = VALUES(vector_updated_at), 
+			vector_status = VALUES(vector_status), 
+			updated_at = VALUES(updated_at)`
+
+	if err := s.db.Exec(sql, noteID, string(titleVectorJSON), string(contentVectorJSON), now, "completed", now, now).Error; err != nil {
 		fmt.Printf("更新向量失败: %v\n", err)
 		return fmt.Errorf("更新向量失败: %v", err)
 	}
@@ -258,8 +266,8 @@ func (s *RAGService) UpdateNoteVectors(noteID uint) error {
 
 // SearchNotes 搜索相关笔记（向量检索 + 全文检索）
 func (s *RAGService) SearchNotes(userID uint, query string, limit int) ([]*RAGSearchResult, error) {
-	if limit <= 0 {
-		limit = 5
+	if limit != 10 {
+		limit = 10
 	}
 
 	var results []*RAGSearchResult
@@ -295,21 +303,31 @@ func (s *RAGService) vectorSearch(userID uint, query string, limit int) ([]*RAGS
 	}
 
 	var notes []model.Note
-	// 查询有向量的未删除笔记
-	if err := s.db.Where("user_id = ? AND content_vector IS NOT NULL AND is_deleted = 0", userID).Find(&notes).Error; err != nil {
+	// 查询有向量的未删除笔记，预加载向量数据
+	if err := s.db.Preload("Vector").Where("user_id = ? AND is_deleted = 0", userID).Find(&notes).Error; err != nil {
 		return nil, fmt.Errorf("查询笔记失败: %v", err)
 	}
 
 	var results []*RAGSearchResult
 	for _, note := range notes {
+		// 检查是否有向量数据
+		if note.Vector == nil {
+			continue
+		}
+
 		// 计算余弦相似度
-		contentScore := s.cosineSimilarity(queryVector, note.ContentVector)
-		titleScore := s.cosineSimilarity(queryVector, note.TitleVector)
+		contentScore := s.cosineSimilarity(queryVector, []float64(note.Vector.ContentVector))
+		titleScore := s.cosineSimilarity(queryVector, []float64(note.Vector.TitleVector))
 
-		// 综合评分（标题权重0.3，内容权重0.7）
-		score := titleScore*0.3 + contentScore*0.7
+		// 综合评分
+		score := 0.0
+		if !strings.Contains(query, "标题") {
+			score = titleScore*0.3 + contentScore*0.7
+		} else {
+			score = titleScore*0.8 + contentScore*0.2
+		}
 
-		if score > 0.4 { // 设置相似度阈值
+		if score > 0.28 { // 设置相似度阈值
 			results = append(results, &RAGSearchResult{
 				Note:   &note,
 				Score:  score,
@@ -501,10 +519,10 @@ func (s *RAGService) RAGQuery(userID uint, question string) (*RAGResponse, error
 // buildContext 构建上下文
 func (s *RAGService) buildContext(results []*RAGSearchResult) string {
 	var contextBuilder strings.Builder
-	contextBuilder.WriteString("基于以下笔记内容回答问题：\n\n")
+	contextBuilder.WriteString("全部笔记内容如下：\n\n")
 
 	for _, result := range results {
-		contextBuilder.WriteString(fmt.Sprintf("标题：%s（相似度：%.2f）\n", result.Note.Title, result.Score))
+		contextBuilder.WriteString(fmt.Sprintf("标题：%s\n", result.Note.Title))
 		contextBuilder.WriteString(fmt.Sprintf("内容：%s\n", result.Note.Content))
 		contextBuilder.WriteString("\n")
 	}
@@ -562,14 +580,11 @@ func (s *RAGService) RAGQueryStream(userID uint, question string, responseChan c
 			Content: `你是一个专业的AI助手，基于用户提供的笔记内容来回答问题。
 请遵循以下原则：
 1. 只基于提供的笔记内容回答问题，不要添加笔记中没有的信息
-2. 如果笔记内容不足以回答问题，请明确说明
-3. 回答要准确、简洁、有条理
-4. 如果涉及多个笔记，请综合整理信息
-5. 保持客观中立的语气
-6. 直接回答问题，不要添加任何与回答不相关的说明文字
-7. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
-8. 返回格式使用普通文字，不要使用md格式，不要包含#、*等md格式的符号
-9. 注意严格遵守用户的需求来分析笔记，生成答案`,
+2. 如果涉及多个笔记，请综合整理信息，可能需要分析笔记内容作出回答，你的回答必须严格符合用户的问题
+3. 保持客观中立的语气
+4. 直接回答问题，不要添加任何与回答不相关的说明文字
+5. 你不一定要使用到所有的笔记，而是需要根据用户的问题来筛选笔记
+6. 返回格式使用普通文字，不要使用md格式，不要包含#、*、**、***、****、*****等md格式的符号`,
 		},
 		{
 			Role:    "user",
@@ -617,22 +632,41 @@ func (s *RAGService) BatchUpdateVectors(userID uint, batchSize int) error {
 func (s *RAGService) UpdateMissingVectors(userID uint) error {
 	fmt.Printf("开始更新缺失向量的笔记，用户ID: %d\n", userID)
 
-	// 查询向量为空的未删除笔记
+	// 查询所有未删除的笔记
 	var notes []model.Note
-	if err := s.db.Where("user_id = ? AND is_deleted = 0 AND (content_vector IS NULL OR title_vector IS NULL OR JSON_LENGTH(content_vector) = 0 OR JSON_LENGTH(title_vector) = 0)", userID).Find(&notes).Error; err != nil {
-		return fmt.Errorf("查询缺失向量的笔记失败: %v", err)
+	if err := s.db.Where("user_id = ? AND is_deleted = 0", userID).Find(&notes).Error; err != nil {
+		return fmt.Errorf("查询笔记失败: %v", err)
 	}
 
-	fmt.Printf("找到 %d 条缺失向量的笔记\n", len(notes))
+	fmt.Printf("找到 %d 条笔记，开始检查向量状态\n", len(notes))
 
-	if len(notes) == 0 {
+	var missingVectorNotes []model.Note
+
+	// 检查每个笔记的向量状态
+	for _, note := range notes {
+		var vector model.VectorModel
+		if err := s.db.Where("note_id = ?", note.ID).First(&vector).Error; err != nil {
+			// 向量记录不存在
+			missingVectorNotes = append(missingVectorNotes, note)
+			continue
+		}
+
+		// 检查向量是否为空
+		if len(vector.ContentVector) == 0 || len(vector.TitleVector) == 0 {
+			missingVectorNotes = append(missingVectorNotes, note)
+		}
+	}
+
+	fmt.Printf("找到 %d 条缺失向量的笔记\n", len(missingVectorNotes))
+
+	if len(missingVectorNotes) == 0 {
 		fmt.Printf("没有找到缺失向量的笔记\n")
 		return nil
 	}
 
 	// 处理缺失向量的笔记
-	for i, note := range notes {
-		fmt.Printf("处理笔记 %d/%d: ID=%d, 标题=%s\n", i+1, len(notes), note.ID, note.Title)
+	for i, note := range missingVectorNotes {
+		fmt.Printf("处理笔记 %d/%d: ID=%d, 标题=%s\n", i+1, len(missingVectorNotes), note.ID, note.Title)
 
 		if err := s.UpdateNoteVectors(note.ID); err != nil {
 			fmt.Printf("更新笔记%d向量失败: %v\n", note.ID, err)

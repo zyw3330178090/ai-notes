@@ -105,7 +105,7 @@ func (s *MindMapService) generateMindMapFromContent(title, content string) (*Min
 	prompt := fmt.Sprintf(`请分析以下文本，生成思维导图的结构。要求：
 1. 提取核心主题和关键概念
 2. 建立清晰的层级关系
-3. 最多4层层级
+3. 最多5层层级
 4. 每个节点文字简洁，不超过10个字
 5. 必须严格按照以下JSON格式输出，不要包含任何其他文字或格式：
 {

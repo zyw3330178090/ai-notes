@@ -39,7 +39,7 @@ func main() {
 	}
 
 	// 自动迁移数据库表结构
-	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.ChatSession{}, &model.ChatMessage{}, &model.Podcast{}, &model.MindMap{}); err != nil {
+	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.VectorModel{}, &model.ChatSession{}, &model.ChatMessage{}, &model.Podcast{}, &model.MindMap{}); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -162,6 +162,7 @@ func main() {
 			// TTS相关
 			auth.GET("/tts/voices", ttsHandler.GetVoices)
 			auth.POST("/tts/generate", ttsHandler.GenerateSpeech)
+			auth.GET("/tts/status/:noteId", ttsHandler.GetPodcastStatuses)
 
 			// 播客相关
 			auth.GET("/podcasts/notes/:noteId", podcastHandler.GetPodcast)

@@ -30,6 +30,7 @@ Page({
     // 播客相关状态
     showPodcastModal: false,
     selectedVoice: 'Ethan',
+    podcastStatuses: {}, // 存储所有音色的播客状态
     // 音频播放相关状态
     isAudioPlaying: false,
     currentAudioContext: null,
@@ -330,20 +331,54 @@ Page({
       success: (res) => {
         if (res.statusCode === 200) {
           const note = res.data.data
-          this.setData({ note }, () => {
-            // 加载笔记后重新设置分类索引
-            if (this.data.categories.length > 0) {
-              const categoryIndex = this.data.categories.findIndex(
-                c => c.id === note.category_id
-              )
-              if (categoryIndex !== -1) {
-                this.setData({ categoryIndex })
-              }
-            }
+          this.setData({
+            note: note,
+            categoryIndex: note.category_id ? this.getCategoryIndex(note.category_id) : 0
+          })
+          
+          // 加载播客状态
+          this.loadPodcastStatuses(id)
+        } else {
+          wx.showToast({
+            title: '加载笔记失败',
+            icon: 'none'
           })
         }
+      },
+      fail: () => {
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
       }
     })
+  },
+
+  // 加载播客状态
+  loadPodcastStatuses(noteId) {
+    wx.request({
+      url: `${app.globalData.baseUrl}/tts/status/${noteId}`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const statuses = res.data.data.statuses || {}
+          this.setData({
+            podcastStatuses: statuses
+          })
+        }
+      },
+      fail: (err) => {
+        console.log('加载播客状态失败:', err)
+      }
+    })
+  },
+
+  // 获取分类索引
+  getCategoryIndex(categoryId) {
+    return this.data.categories.findIndex(c => c.id === categoryId)
   },
 
   // 标题输入
@@ -909,46 +944,21 @@ Page({
   },
 
   // 监听页面卸载
-  onUnload() {
-    // 清理录音相关资源
-    this.stopRecordingTimer()
-    if (this.recorderManager) {
-      this.recorderManager.stop()
+  onHide() {
+    // 页面隐藏时暂停音频播放
+    if (this.data.currentAudioContext && this.data.isAudioPlaying) {
+      this.pauseAudio()
     }
+  },
+
+  onUnload() {
+    // 停止状态轮询
+    this.stopStatusPolling()
     
-    // 清理音频上下文
+    // 停止音频播放
     if (this.data.currentAudioContext) {
       this.data.currentAudioContext.stop()
       this.data.currentAudioContext.destroy()
-      this.setData({
-        currentAudioContext: null,
-        currentAudioPath: '',
-        isAudioPlaying: false
-      })
-    }
-    
-    // 页面卸载时的清理工作
-    // 如果有未保存的修改且未设置跳过标记，提示用户
-    if (this.data.isContentChanged && !this.skipSaveCheck) {
-      // 阻止页面卸载，显示保存弹窗
-      wx.showModal({
-        title: '提示',
-        content: '您有未保存的修改，是否保存？',
-        confirmText: '保存',
-        cancelText: '不保存',
-        success: (res) => {
-          if (res.confirm) {
-            // 用户选择保存，先保存再返回
-            this.onSave()
-          } else {
-            // 用户选择不保存，直接返回
-            this.skipSaveCheck = true
-            this.navigateBack()
-          }
-        }
-      })
-      // 阻止页面卸载
-      return false
     }
   },
 
@@ -1131,10 +1141,23 @@ Page({
       return
     }
 
+    // 显示播客弹窗前先刷新状态
+    if (note.id) {
+      this.loadPodcastStatuses(note.id)
+    }
+
     this.setData({
       showPodcastModal: true,
       showFeaturePanel: false
     })
+  },
+
+  // 手动刷新播客状态
+  refreshPodcastStatuses() {
+    const { note } = this.data
+    if (note && note.id) {
+      this.loadPodcastStatuses(note.id)
+    }
   },
 
   selectVoice(e) {
@@ -1161,10 +1184,23 @@ Page({
       return
     }
 
+    console.log('开始生成播客，笔记ID:', note.id, '音色:', selectedVoice)
+
+    // 清理之前的音频播放状态
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
+    }
+
     this.setData({
       loading: true,
       loadingText: '正在生成播客...',
-      showPodcastModal: false
+      showPodcastModal: false,
+      // 清理音频相关状态
+      isAudioPlaying: false,
+      currentAudioContext: null,
+      currentAudioPath: '',
+      showAudioControlModal: false
     })
 
     // 调用后端API生成播客
@@ -1180,47 +1216,66 @@ Page({
         voice: selectedVoice
       },
       success: (res) => {
+        console.log('播客生成响应:', res.data)
+        
+        this.setData({
+          loading: false
+        })
+        
         if (res.statusCode === 200) {
           const data = res.data.data
+          
+          // 更新播客状态
+          if (data.statuses) {
+            console.log('更新播客状态:', data.statuses)
+            this.setData({
+              podcastStatuses: data.statuses
+            })
+          }
           
           if (data.status === 'ready') {
             // 播客已生成完成
             const audioPath = data.audio_path
+            console.log('播客生成完成，音频路径:', audioPath)
             
             // 直接播放音频并显示控制界面
             this.playAudioWithControl(audioPath)
-          } else if (data.status === 'generating') {
-            // 播客正在生成中
+          } else if (data.status === 'generating' || data.status === 'pending') {
+            // 播客正在生成中或等待中
+            console.log('播客状态:', data.status, '消息:', data.message)
+            
             wx.showModal({
               title: '播客生成中',
               content: data.message || '播客正在生成中，请稍后重试',
               showCancel: false,
               confirmText: '确定'
             })
+            
+            // 开始轮询状态
+            this.startStatusPolling(note.id)
           } else {
+            console.log('未知状态:', data.status)
             wx.showToast({
               title: '未知状态',
               icon: 'none'
             })
           }
         } else {
+          console.log('生成播客失败:', res.data.error)
           wx.showToast({
             title: res.data.error || '生成播客失败',
             icon: 'none'
           })
         }
       },
-      fail: (error) => {
-        console.error('生成播客失败:', error)
-        wx.showToast({
-          title: '网络错误，生成失败',
-          icon: 'none'
-        })
-      },
-      complete: () => {
+      fail: (err) => {
+        console.log('网络请求失败:', err)
         this.setData({
-          loading: false,
-          loadingText: ''
+          loading: false
+        })
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
         })
       }
     })
@@ -1228,11 +1283,18 @@ Page({
 
   // 播放音频并显示控制界面
   playAudioWithControl(audioPath) {
+    // 清理之前的音频播放状态
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
+    }
+    
     // 设置当前音频路径并显示控制弹窗，默认不播放
     this.setData({
       currentAudioPath: audioPath,
       showAudioControlModal: true,
-      isAudioPlaying: false
+      isAudioPlaying: false,
+      currentAudioContext: null
     })
     
     // 不自动开始播放，让用户手动点击播放
@@ -1256,6 +1318,12 @@ Page({
     if (this.data.currentAudioContext && !this.data.isAudioPlaying && this.data.currentAudioPath === audioPath) {
       this.data.currentAudioContext.play()
       return
+    }
+
+    // 如果有旧的音频上下文且不是同一个音频文件，先清理
+    if (this.data.currentAudioContext && this.data.currentAudioPath !== audioPath) {
+      this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
     }
 
     // 修复URL路径：使用根路径而不是API路径来访问静态文件
@@ -1344,6 +1412,7 @@ Page({
   stopAudio() {
     if (this.data.currentAudioContext) {
       this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
       this.setData({
         isAudioPlaying: false,
         currentAudioContext: null,
@@ -1355,8 +1424,17 @@ Page({
 
   // 隐藏音频控制弹窗
   hideAudioControlModal() {
+    // 停止音频播放
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.stop()
+      this.data.currentAudioContext.destroy()
+    }
+    
     this.setData({
-      showAudioControlModal: false
+      showAudioControlModal: false,
+      isAudioPlaying: false,
+      currentAudioContext: null,
+      currentAudioPath: ''
     })
   },
 
@@ -1368,6 +1446,7 @@ Page({
       audioPath = e.currentTarget.dataset.audioPath
     }
     
+    // 修复URL路径：使用根路径而不是API路径来访问静态文件
     const baseUrl = app.globalData.baseUrl.replace('/api/v1', '')
     const audioUrl = `${baseUrl}/uploads/${audioPath}`
     
@@ -1401,6 +1480,139 @@ Page({
         console.error('下载失败:', err)
         wx.showToast({
           title: '下载失败',
+          icon: 'none'
+        })
+      }
+    })
+  },
+
+  // 开始状态轮询
+  startStatusPolling(noteId) {
+    console.log('开始状态轮询，笔记ID:', noteId)
+    
+    // 清除之前的轮询
+    if (this.statusPollingTimer) {
+      clearInterval(this.statusPollingTimer)
+    }
+    
+    this.statusPollingTimer = setInterval(() => {
+      console.log('轮询检查播客状态...')
+      this.checkPodcastStatus(noteId)
+    }, 3000) // 每3秒检查一次
+  },
+
+  // 检查播客状态
+  checkPodcastStatus(noteId) {
+    console.log('检查播客状态，笔记ID:', noteId)
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/tts/status/${noteId}`,
+      method: 'GET',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      success: (res) => {
+        console.log('状态检查响应:', res.data)
+        
+        if (res.statusCode === 200) {
+          const statuses = res.data.data.statuses || {}
+          console.log('更新播客状态:', statuses)
+          
+          // 检查状态是否有变化
+          const currentStatuses = this.data.podcastStatuses
+          let hasStatusChange = false
+          
+          for (const voice in statuses) {
+            if (currentStatuses[voice] !== statuses[voice]) {
+              hasStatusChange = true
+              console.log(`音色 ${voice} 状态变化: ${currentStatuses[voice]} -> ${statuses[voice]}`)
+            }
+          }
+          
+          if (hasStatusChange) {
+            this.setData({
+              podcastStatuses: statuses
+            })
+            
+            // 检查是否有完成的播客
+            const completedVoices = Object.keys(statuses).filter(voice => statuses[voice] === 'completed')
+            console.log('完成的音色:', completedVoices)
+            
+            if (completedVoices.length > 0) {
+              // 停止轮询
+              this.stopStatusPolling()
+              
+              // 显示提示
+              wx.showToast({
+                title: '播客生成完成',
+                icon: 'success'
+              })
+            }
+          }
+        }
+      },
+      fail: (err) => {
+        console.log('检查播客状态失败:', err)
+      }
+    })
+  },
+
+  // 停止状态轮询
+  stopStatusPolling() {
+    if (this.statusPollingTimer) {
+      clearInterval(this.statusPollingTimer)
+      this.statusPollingTimer = null
+    }
+  },
+
+  // 播放播客
+  playPodcast(e) {
+    const voice = e.currentTarget.dataset.voice
+    const { note } = this.data
+    
+    if (!note.id) {
+      wx.showToast({
+        title: '笔记不存在',
+        icon: 'none'
+      })
+      return
+    }
+
+    // 调用后端API获取播客信息
+    wx.request({
+      url: `${app.globalData.baseUrl}/tts/generate`,
+      method: 'POST',
+      header: {
+        'Authorization': `Bearer ${app.globalData.token}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      data: {
+        note_id: note.id,
+        voice: voice
+      },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          const data = res.data.data
+          
+          if (data.status === 'ready' && data.audio_path) {
+            // 播放音频
+            this.playAudioWithControl(data.audio_path)
+          } else {
+            wx.showToast({
+              title: '播客未生成完成',
+              icon: 'none'
+            })
+          }
+        } else {
+          wx.showToast({
+            title: res.data.error || '获取播客失败',
+            icon: 'none'
+          })
+        }
+      },
+      fail: () => {
+        wx.showToast({
+          title: '网络错误',
           icon: 'none'
         })
       }

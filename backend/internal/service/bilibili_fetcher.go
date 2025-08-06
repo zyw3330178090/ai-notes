@@ -487,7 +487,7 @@ func (p *AudioProcessor) transcribeAudio(audioPath string) (string, error) {
 
 	// 3. 构建请求 - 使用文件URL
 	requestBody := map[string]interface{}{
-		"model": "qwen-audio-asr",
+		"model": "qwen-audio-asr-latest",
 		"input": map[string]interface{}{
 			"audio": "file://" + compressedPath, // 使用文件URL
 		},
@@ -603,7 +603,7 @@ func (p *AudioProcessor) formatTime(seconds float64) string {
 // cleanupSegments 清理临时文件
 func (p *AudioProcessor) cleanupSegments(segments []AudioSegment) {
 	for _, segment := range segments {
-		if segment.FilePath != "" && segment.FilePath != "" {
+		if segment.FilePath != "" {
 			os.Remove(segment.FilePath)
 		}
 	}

@@ -150,21 +150,35 @@
   <!-- 生成播客弹窗 -->
   <view class="modal {{showPodcastModal ? 'show' : ''}}">
     <view class="modal-content podcast-modal">
-      <view class="modal-title">生成播客</view>
+      <view class="modal-title">播客</view>
       <view class="modal-message">选择音色，将当前笔记转换为语音</view>
       <view class="voice-selection">
         <view class="voice-option {{selectedVoice === 'Ethan' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Ethan">
           <text class="voice-icon">👨</text>
           <text class="voice-name">Ethan (男声)</text>
+          <view class="voice-status">
+            <text wx:if="{{podcastStatuses.Ethan === 'completed'}}" class="status-completed">✓ 已完成</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'processing'}}" class="status-processing">⏳ 生成中</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'pending'}}" class="status-pending">⏸️ 等待中</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'failed'}}" class="status-failed">❌ 失败</text>
+          </view>
         </view>
         <view class="voice-option {{selectedVoice === 'Serena' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Serena">
           <text class="voice-icon">👩</text>
           <text class="voice-name">Serena (女声)</text>
+          <view class="voice-status">
+            <text wx:if="{{podcastStatuses.Serena === 'completed'}}" class="status-completed">✓ 已完成</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'processing'}}" class="status-processing">⏳ 生成中</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'pending'}}" class="status-pending">⏸️ 等待中</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'failed'}}" class="status-failed">❌ 失败</text>
+          </view>
         </view>
       </view>
       <view class="modal-buttons">
+        <button class="btn refresh" bindtap="refreshPodcastStatuses">刷新状态</button>
         <button class="btn cancel" bindtap="hidePodcastModal">取消</button>
-        <button class="btn confirm" bindtap="confirmGeneratePodcast">生成</button>
+        <button wx:if="{{podcastStatuses[selectedVoice] === 'completed'}}" class="btn confirm" bindtap="playPodcast" data-voice="{{selectedVoice}}">播放</button>
+        <button wx:else class="btn confirm" bindtap="confirmGeneratePodcast">生成</button>
       </view>
     </view>
   </view>

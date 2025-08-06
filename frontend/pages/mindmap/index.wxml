@@ -12,7 +12,7 @@
       y="{{movableViewY}}"
       bindscale="onScale"
     >
-      <view class="mindmap-content">
+      <view class="mindmap-content" bindtap="onBackgroundTap">
         <!-- 根节点 -->
         <view class="node-container root-node" wx:if="{{mindmapData}}">
           <view class="node-wrapper">
@@ -20,11 +20,10 @@
               <text>{{mindmapData.text || '加载中...'}}</text>
             </view>
             <view class="connection-line">
-              <view class="add-btn" catchtap="onAddChild" data-node="{{mindmapData}}">+</view>
             </view>
           </view>
           
-          <!-- 子节点容器 -->
+          <!-- 递归渲染子节点 -->
           <view class="children-container" wx:if="{{mindmapData.children && mindmapData.children.length > 0}}">
             <view class="vertical-line-container">
               <block wx:for="{{mindmapData.children}}" wx:key="id">
@@ -34,10 +33,9 @@
                       <text>{{item.text}}</text>
                     </view>
                     <view class="connection-line">
-                      <view class="add-btn" catchtap="onAddChild" data-node="{{item}}">+</view>
                     </view>
                   </view>
-                  <!-- 递归渲染孙节点 -->
+                  <!-- 递归渲染子节点 -->
                   <view class="children-container" wx:if="{{item.children && item.children.length > 0}}">
                     <view class="vertical-line-container">
                       <block wx:for="{{item.children}}" wx:key="id" wx:for-item="subItem">
@@ -47,7 +45,38 @@
                               <text>{{subItem.text}}</text>
                             </view>
                             <view class="connection-line">
-                              <view class="add-btn" catchtap="onAddChild" data-node="{{subItem}}">+</view>
+                            </view>
+                          </view>
+                          <!-- 递归渲染第3层子节点 -->
+                          <view class="children-container" wx:if="{{subItem.children && subItem.children.length > 0}}">
+                            <view class="vertical-line-container">
+                              <block wx:for="{{subItem.children}}" wx:key="id" wx:for-item="thirdItem">
+                                <view class="branch-container">
+                                  <view class="node-wrapper">
+                                    <view class="node level-{{thirdItem.level}}" id="node-{{thirdItem.id}}" bindtap="onNodeTap" data-node="{{thirdItem}}">
+                                      <text>{{thirdItem.text}}</text>
+                                    </view>
+                                    <view class="connection-line">
+                                    </view>
+                                  </view>
+                                  <!-- 递归渲染第4层子节点 -->
+                                  <view class="children-container" wx:if="{{thirdItem.children && thirdItem.children.length > 0}}">
+                                    <view class="vertical-line-container">
+                                      <block wx:for="{{thirdItem.children}}" wx:key="id" wx:for-item="fourthItem">
+                                        <view class="branch-container">
+                                          <view class="node-wrapper">
+                                            <view class="node level-{{fourthItem.level}}" id="node-{{fourthItem.id}}" bindtap="onNodeTap" data-node="{{fourthItem}}">
+                                              <text>{{fourthItem.text}}</text>
+                                            </view>
+                                            <view class="connection-line">
+                                            </view>
+                                          </view>
+                                        </view>
+                                      </block>
+                                    </view>
+                                  </view>
+                                </view>
+                              </block>
                             </view>
                           </view>
                         </view>
@@ -94,6 +123,10 @@
 
   <!-- 节点操作菜单 -->
   <view class="node-menu {{showNodeMenu ? 'show' : ''}}" style="left: {{menuX}}px; top: {{menuY}}px">
+    <view class="menu-item" bindtap="onAddChild" wx:if="{{selectedNode.level < 4}}">
+      <text class="menu-icon">+</text>
+      <text>添加子节点</text>
+    </view>
     <view class="menu-item" bindtap="onEditNode">
       <text class="menu-icon">✎</text>
       <text>编辑</text>

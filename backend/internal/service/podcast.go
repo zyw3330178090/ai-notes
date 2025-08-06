@@ -109,3 +109,19 @@ func (s *PodcastService) GetPodcastsByNoteID(noteID uint) ([]model.Podcast, erro
 	err := s.db.Where("note_id = ?", noteID).Find(&podcasts).Error
 	return podcasts, err
 }
+
+// GetPodcastStatusesByNoteID 获取笔记的所有音色播客状态
+func (s *PodcastService) GetPodcastStatusesByNoteID(noteID uint) (map[string]string, error) {
+	var podcasts []model.Podcast
+	err := s.db.Where("note_id = ?", noteID).Find(&podcasts).Error
+	if err != nil {
+		return nil, err
+	}
+
+	statuses := make(map[string]string)
+	for _, podcast := range podcasts {
+		statuses[podcast.Voice] = podcast.Status
+	}
+
+	return statuses, nil
+}
