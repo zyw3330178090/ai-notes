@@ -1,17 +1,17 @@
 server:
   port: 8080
-  mode: debug # debug or release
+  mode: release # debug or release
   upload_dir: "uploads" # 文件上传目录
   max_file_size: 10 # 最大文件大小（MB）
   allowed_types: ["image/jpeg", "image/png", "image/gif"] # 允许的文件类型
 
 database:
   driver: mysql
-  host: localhost
+  host: summer-camp-dev.rwlb.rds.aliyuncs.com
   port: 3306
-  username: root
-  password: 88888888
-  dbname: ainotes
+  username: zhengyewei
+  password: XvsQ*n%qvvH%k@dg
+  dbname: zhengyewei
   charset: utf8mb4
   parseTime: true
   loc: Local

@@ -31,7 +31,7 @@
         bindlongpress="onSessionLongTap"
       >
         <view class="session-content">
-          <view class="session-title">{{item.title || '新对话'}}</view>
+          <view class="session-title">{{item.title || '新会话'}}</view>
           <view class="session-time">{{item.updated_at}}</view>
         </view>
         <view class="session-arrow">></view>

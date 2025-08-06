@@ -3,7 +3,6 @@ package main
 import (
 	"ainotes/internal/api"
 	"ainotes/internal/config"
-	"ainotes/internal/model"
 	"ainotes/internal/service"
 	"ainotes/pkg/database"
 	"ainotes/pkg/middleware"
@@ -38,10 +37,10 @@ func main() {
 		log.Fatalf("初始化数据库失败: %v", err)
 	}
 
-	// 自动迁移数据库表结构
-	if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.VectorModel{}, &model.ChatSession{}, &model.ChatMessage{}, &model.Podcast{}, &model.MindMap{}); err != nil {
-		log.Fatalf("数据库迁移失败: %v", err)
-	}
+	// 自动迁移数据库表结构（已手动创建表结构，暂时禁用）
+	// if err := database.DB.AutoMigrate(&model.User{}, &model.Category{}, &model.Note{}, &model.VectorModel{}, &model.ChatSession{}, &model.ChatMessage{}, &model.Podcast{}, &model.MindMap{}); err != nil {
+	// 	log.Fatalf("数据库迁移失败: %v", err)
+	// }
 
 	// 初始化服务
 	userService := service.NewUserService(database.DB)

@@ -18,6 +18,11 @@
   gap: 10rpx; /* 减少间距，从20rpx改为10rpx */
 }
 
+/* 自定义下拉框样式 */
+.custom-dropdown {
+  position: relative;
+}
+
 .session-picker {
   display: flex;
   align-items: center;
@@ -29,6 +34,12 @@
   backdrop-filter: blur(10rpx);
   min-width: 200rpx;
   max-width: 400rpx;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.session-picker:active {
+  transform: scale(0.95);
 }
 
 .session-picker-text {
@@ -45,6 +56,108 @@
   font-size: 24rpx;
   color: #666;
   flex-shrink: 0;
+  transition: transform 0.3s ease;
+}
+
+.session-picker-arrow.rotate {
+  transform: rotate(180deg);
+}
+
+/* 下拉列表样式 */
+.session-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 40rpx rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(15rpx);
+  margin-top: 10rpx;
+  max-height: 400rpx;
+  opacity: 0;
+  transform: translateY(-10rpx);
+  transition: all 0.3s ease;
+  pointer-events: none;
+  z-index: 1001;
+}
+
+.session-dropdown.show {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.session-list {
+  max-height: 400rpx;
+  padding: 10rpx 0;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 24rpx;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  border-bottom: 1rpx solid rgba(0, 0, 0, 0.05);
+}
+
+.session-item:last-child {
+  border-bottom: none;
+}
+
+.session-item:hover {
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.session-item.active {
+  background: rgba(0, 122, 255, 0.15);
+  color: #007AFF;
+}
+
+.session-item-title {
+  font-size: 28rpx;
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item.active .session-item-title {
+  color: #007AFF;
+  font-weight: 500;
+}
+
+.session-item-count {
+  font-size: 24rpx;
+  color: #999;
+  margin-left: 10rpx;
+  flex-shrink: 0;
+}
+
+.session-item.active .session-item-count {
+  color: #007AFF;
+}
+
+/* 遮罩层样式 */
+.dropdown-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: transparent;
+  z-index: 999;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.dropdown-mask.show {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .new-session-btn {
@@ -94,6 +207,39 @@
 
 .container[style*="linear-gradient"] .session-picker-arrow {
   color: #ccc;
+}
+
+.container[style*="linear-gradient"] .session-dropdown {
+  background: rgba(0, 0, 0, 0.9);
+  border: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-item {
+  border-bottom: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-item:hover {
+  background: rgba(0, 122, 255, 0.2);
+}
+
+.container[style*="linear-gradient"] .session-item.active {
+  background: rgba(0, 122, 255, 0.25);
+}
+
+.container[style*="linear-gradient"] .session-item-title {
+  color: #ffffff;
+}
+
+.container[style*="linear-gradient"] .session-item.active .session-item-title {
+  color: #007AFF;
+}
+
+.container[style*="linear-gradient"] .session-item-count {
+  color: #ccc;
+}
+
+.container[style*="linear-gradient"] .session-item.active .session-item-count {
+  color: #007AFF;
 }
 
 .container[style*="linear-gradient"] .new-session-btn {

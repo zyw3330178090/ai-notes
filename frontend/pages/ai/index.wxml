@@ -2,18 +2,30 @@
 <view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
   <!-- 会话管理下拉框 -->
   <view class="session-manager">
-    <picker 
-      mode="selector" 
-      range="{{sessionList}}" 
-      range-key="title"
-      value="{{currentSessionIndex}}"
-      bindchange="onSessionChange"
-    >
-      <view class="session-picker">
-        <text class="session-picker-text">{{currentSessionTitle || '新对话'}}</text>
-        <text class="session-picker-arrow">▼</text>
+    <!-- 自定义下拉框 -->
+    <view class="custom-dropdown">
+      <view class="session-picker" bindtap="toggleSessionDropdown">
+        <text class="session-picker-text">{{currentSessionTitle || '新会话'}}</text>
+        <text class="session-picker-arrow {{showSessionDropdown ? 'rotate' : ''}}">▼</text>
       </view>
-    </picker>
+      
+      <!-- 下拉列表 -->
+      <view class="session-dropdown {{showSessionDropdown ? 'show' : ''}}" wx:if="{{showSessionDropdown}}">
+        <scroll-view class="session-list" scroll-y="true">
+          <view 
+            wx:for="{{sessionList}}" 
+            wx:key="id"
+            class="session-item {{item.id === currentSessionId ? 'active' : ''}}"
+            bindtap="selectSession"
+            data-session="{{item}}"
+            data-index="{{index}}"
+          >
+            <text class="session-item-title">{{item.title || '新会话'}}</text>
+            <text class="session-item-count" wx:if="{{item.message_count > 0}}">{{item.message_count}}条</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
     
     <!-- 删除会话按钮 -->
     <view class="delete-session-btn" bindtap="onDeleteSession" wx:if="{{sessionList.length > 1}}">
@@ -25,6 +37,9 @@
       <text class="new-session-icon">+</text>
     </view>
   </view>
+
+  <!-- 遮罩层，点击关闭下拉框 -->
+  <view class="dropdown-mask {{showSessionDropdown ? 'show' : ''}}" bindtap="closeSessionDropdown" wx:if="{{showSessionDropdown}}"></view>
 
   <!-- 背景选择器 -->
   <view class="background-selector">

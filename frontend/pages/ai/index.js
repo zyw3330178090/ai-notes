@@ -26,6 +26,8 @@ Page({
     currentSessionIndex: 0, // 当前选中的会话索引
     // 会话切换相关
     switchingSession: false, // 是否正在切换会话
+    // 自定义下拉框相关
+    showSessionDropdown: false, // 是否显示会话下拉框
   },
 
   onLoad(options) {
@@ -102,6 +104,10 @@ Page({
   onHide() {
     // 页面隐藏时清理资源
     this.cleanupStreaming()
+    // 关闭下拉框
+    this.setData({
+      showSessionDropdown: false
+    })
   },
 
   onUnload() {
@@ -351,11 +357,11 @@ Page({
       // 使用第一个会话作为默认会话
       const defaultSession = cachedSessions[0]
       console.log('从缓存获取默认会话:', defaultSession)
-      this.setData({
-        currentSessionId: defaultSession.id,
-        currentSessionTitle: defaultSession.title,
-        sessionLoaded: true
-      })
+                this.setData({
+            currentSessionId: defaultSession.id,
+            currentSessionTitle: defaultSession.title || '新会话',
+            sessionLoaded: true
+          })
       // 加载会话消息历史（优先使用缓存）
       this.loadSessionMessages(defaultSession.id)
       return
@@ -376,7 +382,7 @@ Page({
           console.log('默认会话:', session)
           this.setData({
             currentSessionId: session.id,
-            currentSessionTitle: session.title,
+            currentSessionTitle: session.title || '新会话',
             sessionLoaded: true
           })
           // 加载会话消息历史
@@ -403,7 +409,7 @@ Page({
       console.log('从缓存获取会话详情:', cachedSession)
       this.setData({
         currentSessionId: cachedSession.id,
-        currentSessionTitle: cachedSession.title,
+        currentSessionTitle: cachedSession.title || '新会话',
         sessionLoaded: true
       })
       // 加载会话消息历史（优先使用缓存）
@@ -426,7 +432,7 @@ Page({
           console.log('会话详情:', session)
           this.setData({
             currentSessionId: session.id,
-            currentSessionTitle: session.title,
+            currentSessionTitle: session.title || '新会话',
             sessionLoaded: true
           })
           // 加载会话消息历史
@@ -942,7 +948,7 @@ Page({
           
           // 更新当前会话标题
           this.setData({
-            currentSessionTitle: session.title || '新对话'
+            currentSessionTitle: session.title || '新会话'
           })
           
           // 同时更新会话列表中的对应会话
@@ -960,7 +966,7 @@ Page({
           // 更新缓存
           app.updateSessionsCache(updatedSessionList)
           
-          console.log('当前会话标题已更新为:', session.title || '新对话')
+          console.log('当前会话标题已更新为:', session.title || '新会话')
         }
       },
       fail: (error) => {
@@ -1007,7 +1013,7 @@ Page({
           this.setData({
             sessionList: sessions,
             currentSessionIndex: currentIndex,
-            currentSessionTitle: currentSession ? (currentSession.title || '新对话') : '新对话'
+            currentSessionTitle: currentSession ? (currentSession.title || '新会话') : '新会话'
           })
           
           console.log('强制刷新会话列表成功，当前标题:', this.data.currentSessionTitle)
@@ -1027,11 +1033,11 @@ Page({
     if (cachedSessions && cachedSessions.length > 0) {
       console.log('从缓存获取会话列表，数量:', cachedSessions.length)
       const currentIndex = this.findCurrentSessionIndex(cachedSessions)
-      this.setData({
-        sessionList: cachedSessions,
-        currentSessionIndex: currentIndex,
-        currentSessionTitle: cachedSessions[currentIndex] ? (cachedSessions[currentIndex].title || '新对话') : '新对话'
-      })
+              this.setData({
+          sessionList: cachedSessions,
+          currentSessionIndex: currentIndex,
+          currentSessionTitle: cachedSessions[currentIndex] ? (cachedSessions[currentIndex].title || '新会话') : '新会话'
+        })
       return
     }
     
@@ -1067,7 +1073,7 @@ Page({
           this.setData({
             sessionList: sessions,
             currentSessionIndex: currentIndex,
-            currentSessionTitle: sessions[currentIndex] ? (sessions[currentIndex].title || '新对话') : '新对话'
+            currentSessionTitle: sessions[currentIndex] ? (sessions[currentIndex].title || '新会话') : '新会话'
           })
           
           console.log('会话列表加载成功，数量:', sessions.length)
@@ -1087,7 +1093,55 @@ Page({
     return index >= 0 ? index : 0
   },
 
-  // 会话选择改变
+  // 切换会话下拉框显示状态
+  toggleSessionDropdown() {
+    this.setData({
+      showSessionDropdown: !this.data.showSessionDropdown
+    })
+  },
+
+  // 关闭会话下拉框
+  closeSessionDropdown() {
+    this.setData({
+      showSessionDropdown: false
+    })
+  },
+
+  // 选择会话（自定义下拉框）
+  selectSession(e) {
+    const session = e.currentTarget.dataset.session
+    const index = e.currentTarget.dataset.index
+    
+    if (session && session.id !== this.data.currentSessionId) {
+      console.log('切换到会话:', session)
+      
+      // 关闭下拉框
+      this.setData({
+        showSessionDropdown: false
+      })
+      
+      // 保存当前会话的消息到缓存
+      if (this.data.currentSessionId && this.data.messages.length > 0) {
+        const messages = this.data.messages.map((msg, idx) => ({
+          id: idx + 1,
+          role: msg.role,
+          content: msg.content,
+          created_at: new Date().toISOString()
+        }))
+        app.updateMessagesCache(this.data.currentSessionId, messages)
+      }
+      
+      // 先加载新会话的消息，成功后再更新UI
+      this.loadSessionMessagesForSwitch(session.id, session, index)
+    } else {
+      // 如果选择的是当前会话，只关闭下拉框
+      this.setData({
+        showSessionDropdown: false
+      })
+    }
+  },
+
+  // 会话选择改变（保留原方法，但不再使用）
   onSessionChange(e) {
     const index = e.detail.value
     const selectedSession = this.data.sessionList[index]
@@ -1128,7 +1182,7 @@ Page({
       // 一次性更新所有数据，避免多次setData
       this.setData({
         currentSessionId: selectedSession.id,
-        currentSessionTitle: selectedSession.title || '新对话',
+        currentSessionTitle: selectedSession.title || '新会话',
         currentSessionIndex: index,
         messages: pageMessages,
         sessionLoaded: true,
@@ -1170,7 +1224,7 @@ Page({
           // 一次性更新所有数据
           this.setData({
             currentSessionId: selectedSession.id,
-            currentSessionTitle: selectedSession.title || '新对话',
+            currentSessionTitle: selectedSession.title || '新会话',
             currentSessionIndex: index,
             messages: pageMessages,
             sessionLoaded: true,
@@ -1185,7 +1239,7 @@ Page({
           app.updateMessagesCache(sessionId, [])
           this.setData({
             currentSessionId: selectedSession.id,
-            currentSessionTitle: selectedSession.title || '新对话',
+            currentSessionTitle: selectedSession.title || '新会话',
             currentSessionIndex: index,
             messages: [],
             sessionLoaded: true,
@@ -1200,7 +1254,7 @@ Page({
         // 请求失败时设置为空数组
         this.setData({
           currentSessionId: selectedSession.id,
-          currentSessionTitle: selectedSession.title || '新对话',
+          currentSessionTitle: selectedSession.title || '新会话',
           currentSessionIndex: index,
           messages: [],
           sessionLoaded: true,
@@ -1230,12 +1284,18 @@ Page({
           const newSession = res.data.data
           console.log('创建会话成功:', newSession)
           
+          // 确保新会话有标题，如果没有则设置为"新会话"
+          const sessionWithTitle = {
+            ...newSession,
+            title: newSession.title || '新会话'
+          }
+          
           // 更新会话列表
-          const updatedSessionList = [newSession, ...this.data.sessionList]
+          const updatedSessionList = [sessionWithTitle, ...this.data.sessionList]
           this.setData({
             sessionList: updatedSessionList,
-            currentSessionId: newSession.id,
-            currentSessionTitle: newSession.title || '新对话',
+            currentSessionId: sessionWithTitle.id,
+            currentSessionTitle: sessionWithTitle.title,
             currentSessionIndex: 0,
             messages: [],
             sessionLoaded: true

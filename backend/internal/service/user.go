@@ -20,14 +20,16 @@ import (
 )
 
 type UserService struct {
-	db            *gorm.DB
-	uploadService *UploadService
+	db                *gorm.DB
+	uploadService     *UploadService
+	nicknameGenerator *NicknameGenerator
 }
 
 func NewUserService(db *gorm.DB) *UserService {
 	return &UserService{
-		db:            db,
-		uploadService: NewUploadService(),
+		db:                db,
+		uploadService:     NewUploadService(),
+		nicknameGenerator: NewNicknameGenerator(),
 	}
 }
 
@@ -82,10 +84,16 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 	var user model.User
 	if err := s.db.Where("openid = ?", result.OpenID).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// 创建新用户，使用微信信息
+			// 为新用户生成昵称
+			username := req.Username
+			if username == "" {
+				username = s.nicknameGenerator.GenerateUniqueNickname(s.db)
+			}
+
+			// 创建新用户
 			user = model.User{
 				OpenID:   result.OpenID,
-				Username: req.Username,
+				Username: username,
 				Avatar:   req.Avatar,
 			}
 			if err := s.db.Create(&user).Error; err != nil {
@@ -95,16 +103,25 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 			return nil, fmt.Errorf("查询用户失败: %v", err)
 		}
 	} else {
-		// 现有用户：只有在用户信息为空时才使用微信信息更新
+		// 现有用户：检查是否需要更新信息
 		needUpdate := false
-		if user.Username == "" && req.Username != "" {
-			user.Username = req.Username
+
+		// 如果用户没有昵称，生成一个
+		if user.Username == "" {
+			if req.Username != "" {
+				user.Username = req.Username
+			} else {
+				user.Username = s.nicknameGenerator.GenerateUniqueNickname(s.db)
+			}
 			needUpdate = true
 		}
+
+		// 如果用户没有头像，使用微信头像
 		if user.Avatar == "" && req.Avatar != "" {
 			user.Avatar = req.Avatar
 			needUpdate = true
 		}
+
 		// 只有在需要更新时才保存
 		if needUpdate {
 			if err := s.db.Save(&user).Error; err != nil {

@@ -176,10 +176,10 @@ GROUP BY cs.id, cs.title, cs.user_id;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- 创建索引优化查询性能
-CREATE INDEX IF NOT EXISTS `idx_notes_user_category` ON `notes` (`user_id`, `category_id`);
-CREATE INDEX IF NOT EXISTS `idx_notes_user_deleted` ON `notes` (`user_id`, `deleted_at`);
-CREATE INDEX IF NOT EXISTS `idx_chat_sessions_user_updated` ON `chat_sessions` (`user_id`, `updated_at`);
-CREATE INDEX IF NOT EXISTS `idx_chat_messages_session_created` ON `chat_messages` (`session_id`, `created_at`);
+CREATE INDEX `idx_notes_user_category` ON `notes` (`user_id`, `category_id`);
+CREATE INDEX `idx_notes_user_deleted` ON `notes` (`user_id`, `deleted_at`);
+CREATE INDEX `idx_chat_sessions_user_updated` ON `chat_sessions` (`user_id`, `updated_at`);
+CREATE INDEX `idx_chat_messages_session_created` ON `chat_messages` (`session_id`, `created_at`);
 
 -- 显示创建结果
 SELECT 'Database tables created successfully!' as result; 
