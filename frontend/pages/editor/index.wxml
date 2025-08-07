@@ -183,25 +183,50 @@
     </view>
   </view>
 
-  <!-- 音频控制弹窗 -->
+  <!-- 自定义音频播放器弹窗 -->
   <view class="modal {{showAudioControlModal ? 'show' : ''}}">
-    <view class="modal-content audio-control-modal">
-      <view class="modal-title">音频播放</view>
-      <view class="audio-control-content">
-        <view class="audio-status">
-          <text class="status-text">{{isAudioPlaying ? '正在播放' : '已暂停'}}</text>
+    <view class="modal-content audio-player-modal">
+      <view class="modal-title">音频播放器</view>
+      
+      <!-- 进度条和时间显示 -->
+      <view class="audio-progress-section">
+        <view class="time-display">
+          <text class="current-time">{{formatTime(currentTime)}}</text>
+          <text class="total-time">{{formatTime(duration)}}</text>
         </view>
-        <view class="audio-controls">
-          <view class="control-btn {{isAudioPlaying ? 'pause' : 'play'}}" bindtap="playAudio" data-audio-path="{{currentAudioPath}}">
-            <text class="control-icon">{{isAudioPlaying ? '⏸️' : '▶️'}}</text>
-            <text class="control-text">{{isAudioPlaying ? '暂停' : '播放'}}</text>
-          </view>
-          <view class="control-btn download" bindtap="downloadAudio" data-audio-path="{{currentAudioPath}}">
-            <text class="control-icon">⬇️</text>
-            <text class="control-text">下载</text>
+        
+        <!-- 进度条 -->
+        <view class="progress-container">
+          <view class="progress-bar" 
+                bindtouchstart="onProgressTouchStart"
+                bindtouchmove="onProgressTouchMove"
+                bindtouchend="onProgressTouchEnd"
+                bindtap="onProgressTap">
+            <view class="progress-background" bindtap="onProgressBarTap"></view>
+            <view class="progress-fill" style="width: {{duration > 0 ? (currentTime / duration * 100) : 0}}%"></view>
+            <view class="progress-thumb" style="left: {{duration > 0 ? (currentTime / duration * 100) : 0}}%"></view>
           </view>
         </view>
       </view>
+      
+      <!-- 控制按钮 -->
+      <view class="audio-controls">
+        <view class="control-btn skip-backward" bindtap="skipBackward">
+          <text class="control-icon">⏪</text>
+          <text class="control-text">-10s</text>
+        </view>
+        
+        <view class="control-btn play-pause" bindtap="playAudio" data-audio-path="{{currentAudioPath}}">
+          <text class="control-icon">{{isAudioPlaying ? '⏸️' : '▶️'}}</text>
+          <text class="control-text">{{isAudioPlaying ? '暂停' : '播放'}}</text>
+        </view>
+        
+        <view class="control-btn skip-forward" bindtap="skipForward">
+          <text class="control-icon">⏩</text>
+          <text class="control-text">+10s</text>
+        </view>
+      </view>
+      
       <view class="modal-buttons">
         <button class="btn cancel" bindtap="hideAudioControlModal">关闭</button>
       </view>

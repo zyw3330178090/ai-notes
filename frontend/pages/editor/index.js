@@ -35,7 +35,11 @@ Page({
     isAudioPlaying: false,
     currentAudioContext: null,
     showAudioControlModal: false,
-    currentAudioPath: ''
+    currentAudioPath: '',
+    // 自定义音频播放器状态
+    currentTime: 0, // 当前播放时间（秒）
+    duration: 0, // 总时长（秒）
+    isDragging: false, // 是否正在拖拽进度条
   },
 
   // 添加一个标记来避免重复提示
@@ -960,6 +964,17 @@ Page({
       this.data.currentAudioContext.stop()
       this.data.currentAudioContext.destroy()
     }
+    
+    // 重置音频播放器状态
+    this.setData({
+      isAudioPlaying: false,
+      currentAudioContext: null,
+      currentAudioPath: '',
+      showAudioControlModal: false,
+      currentTime: 0,
+      duration: 0,
+      isDragging: false
+    })
   },
 
   // 链接导入相关方法
@@ -1294,7 +1309,10 @@ Page({
       currentAudioPath: audioPath,
       showAudioControlModal: true,
       isAudioPlaying: false,
-      currentAudioContext: null
+      currentAudioContext: null,
+      currentTime: 0,
+      duration: 0,
+      isDragging: false
     })
     
     // 不自动开始播放，让用户手动点击播放
@@ -1341,6 +1359,24 @@ Page({
       currentAudioPath: audioPath
     })
     
+    // 监听音频加载完成，获取总时长
+    audioContext.onCanplay(() => {
+      console.log('音频加载完成')
+      // 获取音频总时长
+      audioContext.duration && this.setData({
+        duration: audioContext.duration
+      })
+    })
+    
+    // 监听播放进度更新
+    audioContext.onTimeUpdate(() => {
+      if (!this.data.isDragging) {
+        this.setData({
+          currentTime: audioContext.currentTime
+        })
+      }
+    })
+    
     audioContext.onPlay(() => {
       console.log('开始播放音频')
       this.setData({
@@ -1372,7 +1408,10 @@ Page({
         isAudioPlaying: false,
         currentAudioContext: null,
         currentAudioPath: '',
-        showAudioControlModal: false
+        showAudioControlModal: false,
+        currentTime: 0,
+        duration: 0,
+        isDragging: false
       })
       wx.showToast({
         title: '播放完成',
@@ -1387,7 +1426,10 @@ Page({
         isAudioPlaying: false,
         currentAudioContext: null,
         currentAudioPath: '',
-        showAudioControlModal: false
+        showAudioControlModal: false,
+        currentTime: 0,
+        duration: 0,
+        isDragging: false
       })
       wx.showToast({
         title: '音频播放失败',
@@ -1417,7 +1459,10 @@ Page({
         isAudioPlaying: false,
         currentAudioContext: null,
         currentAudioPath: '',
-        showAudioControlModal: false
+        showAudioControlModal: false,
+        currentTime: 0,
+        duration: 0,
+        isDragging: false
       })
     }
   },
@@ -1434,8 +1479,142 @@ Page({
       showAudioControlModal: false,
       isAudioPlaying: false,
       currentAudioContext: null,
-      currentAudioPath: ''
+      currentAudioPath: '',
+      currentTime: 0,
+      duration: 0,
+      isDragging: false
     })
+  },
+
+  // 进度条拖拽开始
+  onProgressTouchStart() {
+    this.setData({
+      isDragging: true
+    })
+  },
+
+  // 进度条拖拽中
+  onProgressTouchMove(e) {
+    if (!this.data.isDragging) return
+    
+    const touch = e.touches[0]
+    const progressBar = e.currentTarget
+    const query = wx.createSelectorQuery()
+    
+    query.select('.progress-bar').boundingClientRect((rect) => {
+      if (rect) {
+        const offsetX = touch.clientX - rect.left
+        const progress = Math.max(0, Math.min(1, offsetX / rect.width))
+        const newTime = progress * this.data.duration
+        
+        this.setData({
+          currentTime: newTime
+        })
+      }
+    }).exec()
+  },
+
+  // 进度条拖拽结束
+  onProgressTouchEnd(e) {
+    if (!this.data.isDragging) return
+    
+    const touch = e.changedTouches[0]
+    const progressBar = e.currentTarget
+    const query = wx.createSelectorQuery()
+    
+    query.select('.progress-bar').boundingClientRect((rect) => {
+      if (rect) {
+        const offsetX = touch.clientX - rect.left
+        const progress = Math.max(0, Math.min(1, offsetX / rect.width))
+        const newTime = progress * this.data.duration
+        
+        // 设置音频播放位置
+        if (this.data.currentAudioContext) {
+          this.data.currentAudioContext.seek(newTime)
+        }
+        
+        this.setData({
+          currentTime: newTime,
+          isDragging: false
+        })
+      }
+    }).exec()
+  },
+
+  // 向前跳转10秒
+  skipForward() {
+    const newTime = Math.min(this.data.currentTime + 10, this.data.duration)
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.seek(newTime)
+    }
+    this.setData({
+      currentTime: newTime
+    })
+  },
+
+  // 向后跳转10秒
+  skipBackward() {
+    const newTime = Math.max(this.data.currentTime - 10, 0)
+    if (this.data.currentAudioContext) {
+      this.data.currentAudioContext.seek(newTime)
+    }
+    this.setData({
+      currentTime: newTime
+    })
+  },
+
+  // 格式化时间显示
+  formatTime(seconds) {
+    if (!seconds || isNaN(seconds)) return '00:00'
+    const mins = Math.floor(seconds / 60)
+    const secs = Math.floor(seconds % 60)
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+  },
+
+  // 进度条点击事件
+  onProgressTap(e) {
+    const query = wx.createSelectorQuery()
+    
+    query.select('.progress-bar').boundingClientRect((rect) => {
+      if (rect) {
+        const touch = e.detail
+        const offsetX = touch.x - rect.left
+        const progress = Math.max(0, Math.min(1, offsetX / rect.width))
+        const newTime = progress * this.data.duration
+        
+        // 设置音频播放位置
+        if (this.data.currentAudioContext) {
+          this.data.currentAudioContext.seek(newTime)
+        }
+        
+        this.setData({
+          currentTime: newTime
+        })
+      }
+    }).exec()
+  },
+
+  // 进度条点击事件（备用方法）
+  onProgressBarTap(e) {
+    const query = wx.createSelectorQuery()
+    
+    query.select('.progress-bar').boundingClientRect((rect) => {
+      if (rect) {
+        const touch = e.detail
+        const offsetX = touch.x - rect.left
+        const progress = Math.max(0, Math.min(1, offsetX / rect.width))
+        const newTime = progress * this.data.duration
+        
+        // 设置音频播放位置
+        if (this.data.currentAudioContext) {
+          this.data.currentAudioContext.seek(newTime)
+        }
+        
+        this.setData({
+          currentTime: newTime
+        })
+      }
+    }).exec()
   },
 
   // 下载音频文件

@@ -17,8 +17,8 @@
 }
 
 .mindmap-movable {
-  width: 200%;
-  height: 200%;
+  width: 400%;
+  height: 400%;
   background-color: #ffffff;
   transform-origin: center center;
 }
@@ -26,7 +26,7 @@
 .mindmap-content {
   min-width: 100%;
   min-height: 100%;
-  padding: 60rpx;
+  padding: 120rpx;
   position: relative;
   display: flex;
   justify-content: center;
@@ -181,12 +181,11 @@
   content: '';
   position: absolute;
   left: -60rpx;
-  top: 50%;
-  height: 80%;
+  top: 0;
+  height: 100%;
   width: 3rpx;
   background: linear-gradient(180deg, #d0d0d0 0%, #c0c0c0 30%, #d0d0d0 70%, #e0e0e0 100%);
   border-radius: 2rpx;
-  transform: translateY(-50%);
   /* 添加阴影效果 */
   box-shadow: 0 1rpx 2rpx rgba(0, 0, 0, 0.1);
 }
@@ -249,12 +248,13 @@
 
 .modal-content {
   background-color: #ffffff;
-  padding: 40rpx;
+  padding: 40rpx 30rpx;
   border-radius: 16rpx;
-  width: 80%;
-  max-width: 600rpx;
+  width: 70%;
+  max-width: 500rpx;
   box-shadow: 0 8rpx 30rpx rgba(0, 0, 0, 0.2);
   border: 1rpx solid #f0f0f0;
+  margin: 0 auto;
 }
 
 .modal-title {
@@ -273,6 +273,8 @@
   font-size: 28rpx;
   transition: border-color 0.3s ease;
   background-color: #fafafa;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .node-input:focus {

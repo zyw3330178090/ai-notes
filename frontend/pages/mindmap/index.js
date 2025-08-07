@@ -16,8 +16,8 @@ Page({
     menuY: 0,
     selectedNode: null,
     scale: 1,  // 添加缩放比例
-    minScale: 0.5,  // 最小缩放
-    maxScale: 2,    // 最大缩放
+    minScale: 0.3,  // 最小缩放
+    maxScale: 3,    // 最大缩放
     movableViewX: 0,  // movable-view的x位置
     movableViewY: 0,  // movable-view的y位置
   },
@@ -56,8 +56,8 @@ Page({
         const contentRect = res[1]
         
         // 计算居中位置
-        // movable-view的尺寸是容器的2倍，所以需要调整位置
-        // 由于movable-view是200%的尺寸，我们需要计算正确的偏移量
+        // movable-view的尺寸是容器的4倍，所以需要调整位置
+        // 由于movable-view是400%的尺寸，我们需要计算正确的偏移量
         const x = -(contentRect.width - containerRect.width) / 2
         const y = -(contentRect.height - containerRect.height) / 2
         
@@ -117,14 +117,14 @@ Page({
         } else {
           console.error('思维导图数据格式错误:', res.data)
           wx.showToast({
-            title: res.data.error || '生成思维导图失败',
+            title: '生成失败，请点击重新生成',
             icon: 'none'
           })
         }
       },
       fail: () => {
         wx.showToast({
-          title: '网络错误',
+          title: '生成失败，请点击重新生成',
           icon: 'none'
         })
       },
@@ -181,14 +181,14 @@ Page({
         } else {
           console.error('重新生成思维导图数据格式错误:', res.data)
           wx.showToast({
-            title: res.data.error || '重新生成思维导图失败',
+            title: '生成失败，请点击重新生成',
             icon: 'none'
           })
         }
       },
       fail: () => {
         wx.showToast({
-          title: '网络错误',
+          title: '生成失败，请点击重新生成',
           icon: 'none'
         })
       },
@@ -462,7 +462,7 @@ Page({
       },
       fail: () => {
         wx.showToast({
-          title: '网络错误',
+          title: '保存失败，请重试',
           icon: 'none'
         })
       },
