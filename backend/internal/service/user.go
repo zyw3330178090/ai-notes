@@ -156,8 +156,9 @@ func (s *UserService) GetUserByID(id uint) (*model.User, error) {
 
 // UpdateUserProfileRequest 更新用户信息请求
 type UpdateUserProfileRequest struct {
-	Username string `json:"username"`
-	Avatar   string `json:"avatar"`
+	Username      string `json:"username"`
+	Avatar        string `json:"avatar"`
+	AIBackground  string `json:"ai_background"`
 }
 
 // UpdateUserProfile 更新用户信息
@@ -171,6 +172,9 @@ func (s *UserService) UpdateUserProfile(userID uint, req *UpdateUserProfileReque
 	}
 	if req.Avatar != "" {
 		user.Avatar = req.Avatar
+	}
+	if req.AIBackground != "" {
+		user.AIBackground = req.AIBackground
 	}
 	return s.db.Save(&user).Error
 }

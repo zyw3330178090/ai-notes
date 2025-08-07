@@ -92,6 +92,48 @@ func (h *UserHandler) UpdateUserProfile(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 200, "message": "更新成功"})
 }
 
+// UpdateAIBackground 更新AI背景
+func (h *UserHandler) UpdateAIBackground(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "未授权"})
+		return
+	}
+
+	var req struct {
+		AIBackground string `json:"ai_background" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请求参数错误"})
+		return
+	}
+
+	// 验证背景值是否有效
+	validBackgrounds := []string{"white", "tech", "cute", "dark"}
+	isValid := false
+	for _, bg := range validBackgrounds {
+		if bg == req.AIBackground {
+			isValid = true
+			break
+		}
+	}
+	if !isValid {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "无效的背景值"})
+		return
+	}
+
+	updateReq := &service.UpdateUserProfileRequest{
+		AIBackground: req.AIBackground,
+	}
+
+	if err := h.userService.UpdateUserProfile(userID.(uint), updateReq); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"code": 200, "message": "AI背景更新成功"})
+}
+
 // UploadAvatar 上传用户头像
 func (h *UserHandler) UploadAvatar(c *gin.Context) {
 	userID, exists := c.Get("userID")

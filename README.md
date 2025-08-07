@@ -16,6 +16,7 @@
 - **文本润色**：AI辅助文本优化
 - **OCR识别**：图片文字识别
 - **语音转文字**：音频转文字功能
+- **个性化背景**：支持多种AI对话背景主题（纯白风、科幻风、可爱风、暗黑风）
 
 ### 🎵 语音功能
 - **TTS语音合成**：将笔记内容转换为语音
@@ -86,7 +87,7 @@ zhengyewei/
 ## 🗄️ 数据库设计
 
 ### 核心表结构
-- `users` - 用户表
+- `users` - 用户表（包含ai_background字段，存储用户AI背景偏好）
 - `categories` - 分类表
 - `notes` - 笔记表（存储笔记基本信息和内容）
 - `vectors` - 向量表（独立存储笔记的标题和内容向量化数据）
@@ -175,6 +176,7 @@ Authorization: Bearer <token>
 #### 用户管理
 - `POST /api/v1/auth/register` - 用户注册
 - `POST /api/v1/auth/login` - 用户登录
+- `PUT /api/v1/user/ai-background` - 更新AI背景设置
 
 #### 笔记管理
 - `GET /api/v1/notes` - 获取笔记列表

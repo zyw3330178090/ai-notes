@@ -41,6 +41,9 @@ Page({
     // 获取用户头像（优先使用缓存）
     this.loadUserAvatar()
     
+    // 加载用户AI背景设置
+    this.loadUserAIBackground()
+    
     // 加载会话列表
     this.loadSessionList()
     
@@ -284,6 +287,16 @@ Page({
               avatarLoaded: true
             })
           }
+          
+          // 处理AI背景设置
+          if (userData.ai_background) {
+            console.log('获取到用户AI背景设置:', userData.ai_background)
+            this.setData({
+              selectedBackground: userData.ai_background
+            })
+            // 保存到缓存
+            wx.setStorageSync('userAIBackground', userData.ai_background)
+          }
         } else {
           console.log('API响应格式不支持:', res.data)
           this.setData({
@@ -307,9 +320,17 @@ Page({
   onBackgroundChange(e) {
     const index = e.detail.value
     const backgrounds = ['white', 'tech', 'cute', 'dark']
+    const newBackground = backgrounds[index]
+    
     this.setData({
-      selectedBackground: backgrounds[index]
+      selectedBackground: newBackground
     })
+    
+    // 保存到本地缓存
+    this.saveUserAIBackground()
+    
+    // 保存到后端
+    this.saveAIBackgroundToServer(newBackground)
   },
 
   // 手动刷新头像（用于调试）
@@ -340,6 +361,58 @@ Page({
         });
       }
     }
+  },
+
+  // 加载用户AI背景设置
+  loadUserAIBackground() {
+    console.log('loadUserAIBackground 被调用')
+    const cachedBackground = app.getUserAIBackgroundFromCache()
+    if (cachedBackground) {
+      this.setData({
+        selectedBackground: cachedBackground
+      })
+      console.log('从缓存加载用户AI背景:', cachedBackground)
+    } else {
+      console.log('缓存中没有用户AI背景，使用默认背景')
+      this.setData({
+        selectedBackground: 'white'
+      })
+    }
+  },
+
+  // 保存用户AI背景设置
+  saveUserAIBackground() {
+    console.log('saveUserAIBackground 被调用')
+    wx.setStorageSync('userAIBackground', this.data.selectedBackground)
+    console.log('保存用户AI背景到缓存:', this.data.selectedBackground)
+  },
+
+  // 保存AI背景到后端
+  saveAIBackgroundToServer(background) {
+    console.log('保存AI背景到后端:', background)
+    
+    wx.request({
+      url: `${app.globalData.baseUrl}/user/ai-background`,
+      method: 'PUT',
+      header: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${app.globalData.token}`
+      },
+      data: {
+        ai_background: background
+      },
+      success: (res) => {
+        console.log('AI背景保存成功:', res)
+        if (res.statusCode === 200) {
+          console.log('AI背景已保存到后端')
+        } else {
+          console.error('AI背景保存失败:', res)
+        }
+      },
+      fail: (err) => {
+        console.error('AI背景保存网络错误:', err)
+      }
+    })
   },
 
   // 加载默认会话

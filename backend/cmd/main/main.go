@@ -94,6 +94,7 @@ func main() {
 		auth.Use(middleware.JWTAuth())
 		auth.GET("/user/profile", userHandler.GetUserInfo)
 		auth.PUT("/user/profile", userHandler.UpdateUserProfile)
+		auth.PUT("/user/ai-background", userHandler.UpdateAIBackground)
 		auth.POST("/user/avatar", userHandler.UploadAvatar)
 
 		// 需要认证的路由
