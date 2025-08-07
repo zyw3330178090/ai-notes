@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `openid` varchar(100) NOT NULL COMMENT '微信openid',
   `username` varchar(50) DEFAULT NULL COMMENT '用户名',
   `avatar` varchar(500) DEFAULT NULL COMMENT '头像URL',
+  `ai_background` varchar(20) DEFAULT 'white' COMMENT 'AI页面背景选择',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
