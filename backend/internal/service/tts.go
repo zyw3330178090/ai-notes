@@ -514,10 +514,21 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 		listContent += fmt.Sprintf("file '%s'\n", fullPath)
 	}
 
+	fmt.Printf("音频列表文件内容:\n%s\n", listContent)
+	fmt.Printf("输出路径: %s\n", outputPath)
+
 	if err := os.WriteFile(listFile, []byte(listContent), 0644); err != nil {
 		return fmt.Errorf("创建音频列表文件失败: %v", err)
 	}
 	defer os.Remove(listFile)
+
+	// 检查输入文件是否存在
+	for _, path := range audioPaths {
+		fullPath := filepath.Join("uploads", path)
+		if _, err := os.Stat(fullPath); os.IsNotExist(err) {
+			return fmt.Errorf("输入音频文件不存在: %s", fullPath)
+		}
+	}
 
 	// 执行ffmpeg命令
 	cmd := exec.Command("ffmpeg",
@@ -525,12 +536,16 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 		"-safe", "0",
 		"-i", listFile,
 		"-c", "copy",
-		outputPath,
-		"-y") // 覆盖输出文件
+		"-y", // 覆盖输出文件
+		outputPath)
+
+	fmt.Printf("执行FFmpeg命令: %s\n", strings.Join(cmd.Args, " "))
 
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("合并音频文件失败: %v, 输出: %s", err, string(output))
 	}
+
+	fmt.Printf("FFmpeg命令执行成功\n")
 
 	return nil
 }
