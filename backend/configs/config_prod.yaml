@@ -1,0 +1,65 @@
+server:
+  port: 8080
+  mode: release # debug or release
+  upload_dir: "uploads" # 文件上传目录
+  max_file_size: 10 # 最大文件大小（MB）
+  allowed_types: ["image/jpeg", "image/png", "image/gif"] # 允许的文件类型
+
+database:
+  driver: mysql
+  host: summer-camp-dev.rwlb.rds.aliyuncs.com
+  port: 3306
+  username: zhengyewei
+  password: XvsQ*n%qvvH%k@dg
+  dbname: zhengyewei
+  charset: utf8mb4
+  parseTime: true
+  loc: Local
+  max_idle_conns: 10
+  max_open_conns: 100
+
+# B站采集配置
+bilibili:
+  api_key: "sk-28620a94060e447f978ab436bbad899b"
+  temp_dir: "./temp"
+  max_segment_duration: 180.0  # 3分钟
+  max_concurrency: 3           # 最大并发数
+  timeout: 60                  # 请求超时时间(秒)
+
+# TTS配置
+tts:
+  provider: aliyun
+  aliyun:
+    baseUrl: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+    apiKey: sk-3524630cfbd643b6b76eb35c46090998
+    model: qwen-tts
+    voices:
+      - name: "Ethan"
+        value: "Ethan"
+        description: "男声"
+      - name: "Serena"
+        value: "Serena"
+        description: "女声"
+
+jwt:
+  secret: your-secret-key
+  expire: 7200 # token过期时间（秒）
+
+wechat:
+  appid: "wxb1e5e9a66679f884"
+  secret: "99cf760fc41014c831fb65a51a2688f1"
+
+ai:
+  provider: aliyun # 可选：openai, aliyun
+  aliyun:
+    baseUrl: https://dashscope.aliyuncs.com/api/v1
+    apiKey: sk-3524630cfbd643b6b76eb35c46090998
+    model: qwen-plus
+    maxTokens: 2000
+    temperature: 0.7
+  openai:
+    baseUrl: https://api.openai.com/v1
+    apiKey: sk-3524630cfbd643b6b76eb35c46090998
+    model: gpt-3.5-turbo
+    maxTokens: 2000
+    temperature: 0.7 

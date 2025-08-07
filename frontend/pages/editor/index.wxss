@@ -7,43 +7,15 @@
   background: #f5f5f5;
 }
 
-/* 自定义导航栏 */
-.custom-nav {
-  background: #fff;
-  border-bottom: 1rpx solid #eee;
-  padding: 20rpx 0;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
 
-.nav-content {
-  display: flex;
-  align-items: center;
-  padding: 0 30rpx;
-}
-
-.back-btn {
-  padding: 10rpx;
-  margin-right: 20rpx;
-}
-
-.back-icon {
-  font-size: 36rpx;
-  color: #333;
-}
-
-.nav-title {
-  font-size: 32rpx;
-  font-weight: 500;
-  color: #333;
-}
 
 /* 编辑器内容区域 */
 .editor-content {
   flex: 1;
   padding: 30rpx;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 标题区域样式 */
@@ -107,51 +79,17 @@
   background: #fff;
   border-radius: 8rpx;
   overflow: hidden;
-}
-
-/* 工具栏样式 */
-.toolbar {
   display: flex;
-  align-items: center;
-  padding: 20rpx;
-  border-bottom: 1rpx solid #eee;
-  background: #f8f8f8;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.toolbar-item {
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 10rpx;
-  border-radius: 6rpx;
-  background: #fff;
-  border: 1rpx solid #ddd;
-}
 
-.toolbar-item.active {
-  background: #007aff;
-  color: #fff;
-  border-color: #007aff;
-}
-
-.toolbar-divider {
-  width: 1rpx;
-  height: 40rpx;
-  background: #ddd;
-  margin: 0 10rpx;
-}
-
-.iconfont {
-  font-size: 24rpx;
-  font-weight: bold;
-}
 
 /* 内容滚动区域 */
 .content-scroll {
   flex: 1;
-  height: 500rpx;
+  min-height: 0;
 }
 
 .content-wrapper {
@@ -160,13 +98,14 @@
 
 .content-textarea {
   width: 100%;
-  min-height: 400rpx;
+  min-height: 600rpx;
   padding: 20rpx;
   border: none;
   font-size: 28rpx;
   line-height: 1.6;
   background: transparent;
   box-sizing: border-box;
+  resize: none;
 }
 
 /* 操作按钮 */
@@ -175,6 +114,10 @@
   padding: 30rpx;
   background: #fff;
   border-top: 1rpx solid #eee;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(100% - 60rpx);
+  margin: 0 30rpx;
 }
 
 .btn {
@@ -199,6 +142,17 @@
   color: #fff;
 }
 
+.btn.refresh {
+  background: #f0f0f0;
+  color: #666;
+  border: 1px solid #d9d9d9;
+  margin-right: 10px;
+}
+
+.btn.refresh:active {
+  background: #e6e6e6;
+}
+
 /* AI功能面板 */
 .feature-panel {
   position: fixed;
@@ -211,6 +165,7 @@
   transform-origin: bottom right;
   transition: transform 0.3s ease;
   z-index: 1000;
+  
 }
 
 .feature-panel.show {
@@ -252,15 +207,15 @@
 .feature-btn {
   position: fixed;
   bottom: 30rpx;
-  right: 30rpx;
-  width: 100rpx;
-  height: 100rpx;
+  right: 0rpx;
+  width: 90rpx;
+  height: 90rpx;
   background: #007aff;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(0,122,255,0.3);
+  box-shadow: 0 20rpx 32rpx rgba(0,122,255,0.3);
   transition: all 0.3s ease;
   z-index: 1001;
 }
@@ -345,7 +300,7 @@
   padding: 40rpx;
   margin: 40rpx;
   width: calc(100% - 80rpx);
-  max-width: 600rpx;
+  max-width: 700rpx;
   box-shadow: 0 20rpx 60rpx rgba(0,0,0,0.2);
   transform: scale(0.8);
   transition: transform 0.3s ease;
@@ -369,16 +324,27 @@
   margin-bottom: 30rpx;
   text-align: center;
   line-height: 1.5;
+  padding: 0 20rpx;
 }
 
 .modal-input {
   width: 100%;
-  padding: 20rpx;
+  height: 80rpx;
+  padding: 0 20rpx;
   border: 1rpx solid #ddd;
   border-radius: 8rpx;
   font-size: 28rpx;
   margin-bottom: 30rpx;
   box-sizing: border-box;
+  text-align: left;
+  line-height: 80rpx;
+  position: relative;
+  display: block;
+}
+
+.modal-input::placeholder {
+  color: #999;
+  line-height: 80rpx;
 }
 
 .modal-buttons {
@@ -403,4 +369,290 @@
 .modal-buttons .confirm {
   background: #007aff;
   color: #fff;
-} 
+}
+
+/* 录音弹窗样式 */
+.recording-modal {
+  max-width: 500rpx;
+}
+
+.recording-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40rpx 0;
+}
+
+.recording-icon {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  background: #f5f5f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 30rpx;
+  transition: all 0.3s ease;
+}
+
+.recording-icon.recording {
+  background: #ff3b30;
+  animation: pulse 1.5s infinite;
+}
+
+.recording-icon .icon {
+  font-size: 60rpx;
+}
+
+.recording-text {
+  font-size: 32rpx;
+  color: #333;
+  margin-bottom: 20rpx;
+  text-align: center;
+}
+
+.recording-duration {
+  font-size: 48rpx;
+  font-weight: 600;
+  color: #007aff;
+  font-family: monospace;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7);
+  }
+  70% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 20rpx rgba(255, 59, 48, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0);
+  }
+}
+
+/* 播客弹窗样式 */
+.podcast-modal {
+  max-width: 500rpx;
+}
+
+.voice-selection {
+  margin: 20rpx 0;
+}
+
+.voice-option {
+  display: flex;
+  align-items: center;
+  padding: 15rpx;
+  border: 2rpx solid #ddd;
+  border-radius: 8rpx;
+  margin-bottom: 15rpx;
+  transition: all 0.3s ease;
+}
+
+.voice-option.selected {
+  border-color: #007aff;
+  background: #f0f8ff;
+}
+
+.voice-icon {
+  font-size: 40rpx;
+  margin-right: 20rpx;
+}
+
+.voice-name {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+}
+
+/* 自定义音频播放器弹窗样式 */
+.audio-player-modal {
+  max-width: 600rpx;
+  width: 90vw;
+}
+
+/* 进度条和时间显示区域 */
+.audio-progress-section {
+  padding: 30rpx 20rpx;
+}
+
+.time-display {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+  font-size: 28rpx;
+  color: #666;
+}
+
+.current-time {
+  font-weight: 500;
+  color: #333;
+}
+
+.total-time {
+  color: #999;
+}
+
+/* 进度条容器 */
+.progress-container {
+  position: relative;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 12rpx;
+}
+
+/* 进度条 */
+.progress-bar {
+  position: relative;
+  width: 100%;
+  height: 60rpx;
+  background: transparent;
+  display: flex;
+  align-items: center;
+}
+
+.progress-background {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 8rpx;
+  background: #e0e0e0;
+  border-radius: 4rpx;
+  transform: translateY(-50%);
+}
+
+.progress-fill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 8rpx;
+  background: #007AFF;
+  border-radius: 4rpx;
+  transform: translateY(-50%);
+  transition: width 0.1s ease;
+}
+
+.progress-thumb {
+  position: absolute;
+  top: 50%;
+  width: 24rpx;
+  height: 24rpx;
+  background: #007AFF;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.3);
+  transition: left 0.1s ease;
+  z-index: 10;
+}
+
+/* 控制按钮区域 */
+.audio-controls {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 20rpx 0;
+  margin-bottom: 20rpx;
+}
+
+.control-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20rpx;
+  border-radius: 12rpx;
+  background: #f5f5f5;
+  min-width: 120rpx;
+  transition: all 0.3s ease;
+}
+
+.control-btn:active {
+  background: #e0e0e0;
+  transform: scale(0.95);
+}
+
+.control-btn.play-pause {
+  background: #007AFF;
+  color: white;
+  min-width: 140rpx;
+}
+
+.control-btn.play-pause:active {
+  background: #0056CC;
+}
+
+.control-btn.skip-backward,
+.control-btn.skip-forward {
+  background: #f0f0f0;
+  color: #666;
+}
+
+.control-btn.skip-backward:active,
+.control-btn.skip-forward:active {
+  background: #e0e0e0;
+}
+
+.control-icon {
+  font-size: 36rpx;
+  margin-bottom: 8rpx;
+}
+
+.control-text {
+  font-size: 24rpx;
+  font-weight: 500;
+}
+
+/* 播客状态样式 */
+.voice-status {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.status-completed {
+  color: #52c41a;
+}
+
+.status-processing {
+  color: #1890ff;
+}
+
+.status-pending {
+  color: #faad14;
+}
+
+.status-failed {
+  color: #ff4d4f;
+}
+
+.voice-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 15px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  margin: 5px;
+  background: #fff;
+  transition: all 0.3s;
+}
+
+.voice-option.selected {
+  border-color: #1890ff;
+  background: #f0f8ff;
+}
+
+.voice-option .voice-icon {
+  font-size: 24px;
+  margin-bottom: 5px;
+}
+
+.voice-option .voice-name {
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 5px;
+}

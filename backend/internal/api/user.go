@@ -91,3 +91,34 @@ func (h *UserHandler) UpdateUserProfile(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 200, "message": "更新成功"})
 }
+
+// UploadAvatar 上传用户头像
+func (h *UserHandler) UploadAvatar(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "message": "未授权"})
+		return
+	}
+
+	// 获取上传的文件
+	file, err := c.FormFile("avatar")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "获取文件失败: " + err.Error()})
+		return
+	}
+
+	// 上传头像
+	avatarURL, err := h.userService.UpdateUserAvatar(userID.(uint), file)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "上传头像失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":    200,
+		"message": "头像上传成功",
+		"data": gin.H{
+			"avatar_url": avatarURL,
+		},
+	})
+}

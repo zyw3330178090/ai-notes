@@ -5,7 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"ainotes/internal/config"
@@ -16,11 +20,17 @@ import (
 )
 
 type UserService struct {
-	db *gorm.DB
+	db                *gorm.DB
+	uploadService     *UploadService
+	nicknameGenerator *NicknameGenerator
 }
 
 func NewUserService(db *gorm.DB) *UserService {
-	return &UserService{db: db}
+	return &UserService{
+		db:                db,
+		uploadService:     NewUploadService(),
+		nicknameGenerator: NewNicknameGenerator(),
+	}
 }
 
 // WeChatLoginRequest 微信登录请求
@@ -74,10 +84,16 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 	var user model.User
 	if err := s.db.Where("openid = ?", result.OpenID).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// 创建新用户，使用微信信息
+			// 为新用户生成昵称
+			username := req.Username
+			if username == "" {
+				username = s.nicknameGenerator.GenerateUniqueNickname(s.db)
+			}
+
+			// 创建新用户
 			user = model.User{
 				OpenID:   result.OpenID,
-				Username: req.Username,
+				Username: username,
 				Avatar:   req.Avatar,
 			}
 			if err := s.db.Create(&user).Error; err != nil {
@@ -87,16 +103,25 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 			return nil, fmt.Errorf("查询用户失败: %v", err)
 		}
 	} else {
-		// 现有用户：只有在用户信息为空时才使用微信信息更新
+		// 现有用户：检查是否需要更新信息
 		needUpdate := false
-		if user.Username == "" && req.Username != "" {
-			user.Username = req.Username
+
+		// 如果用户没有昵称，生成一个
+		if user.Username == "" {
+			if req.Username != "" {
+				user.Username = req.Username
+			} else {
+				user.Username = s.nicknameGenerator.GenerateUniqueNickname(s.db)
+			}
 			needUpdate = true
 		}
+
+		// 如果用户没有头像，使用微信头像
 		if user.Avatar == "" && req.Avatar != "" {
 			user.Avatar = req.Avatar
 			needUpdate = true
 		}
+
 		// 只有在需要更新时才保存
 		if needUpdate {
 			if err := s.db.Save(&user).Error; err != nil {
@@ -148,6 +173,73 @@ func (s *UserService) UpdateUserProfile(userID uint, req *UpdateUserProfileReque
 		user.Avatar = req.Avatar
 	}
 	return s.db.Save(&user).Error
+}
+
+// UpdateUserAvatar 更新用户头像
+func (s *UserService) UpdateUserAvatar(userID uint, file *multipart.FileHeader) (string, error) {
+	// 获取用户当前头像信息
+	var user model.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return "", fmt.Errorf("获取用户信息失败: %v", err)
+	}
+
+	// 上传新头像到本地存储
+	avatarURL, err := s.uploadService.UploadAvatar(file, userID)
+	if err != nil {
+		return "", fmt.Errorf("上传头像失败: %v", err)
+	}
+
+	// 更新用户头像
+	if err := s.db.Model(&model.User{}).Where("id = ?", userID).Update("avatar", avatarURL).Error; err != nil {
+		return "", fmt.Errorf("更新用户头像失败: %v", err)
+	}
+
+	// 删除旧头像文件
+	if user.Avatar != "" {
+		s.deleteOldAvatar(user.Avatar)
+	}
+
+	return avatarURL, nil
+}
+
+// deleteOldAvatar 删除旧头像文件
+func (s *UserService) deleteOldAvatar(avatarURL string) {
+	if avatarURL == "" {
+		return
+	}
+
+	fmt.Printf("准备删除旧头像: %s\n", avatarURL)
+
+	var relativePath string
+
+	// 处理不同格式的头像URL
+	if strings.HasPrefix(avatarURL, "http://localhost:8080/uploads/") {
+		// 完整URL格式: http://localhost:8080/uploads/user_123/1234567890.jpg
+		relativePath = strings.TrimPrefix(avatarURL, "http://localhost:8080/uploads/")
+	} else if strings.HasPrefix(avatarURL, "/uploads/") {
+		// 相对路径格式: /uploads/user_123/1234567890.jpg
+		relativePath = strings.TrimPrefix(avatarURL, "/uploads/")
+	} else {
+		fmt.Printf("头像URL格式不正确: %s\n", avatarURL)
+		return
+	}
+
+	// 使用配置中的上传目录路径
+	filePath := filepath.Join(s.uploadService.uploadDir, relativePath)
+
+	fmt.Printf("计算的文件路径: %s\n", filePath)
+
+	// 检查文件是否存在
+	if _, err := os.Stat(filePath); err == nil {
+		// 文件存在，删除它
+		if err := os.Remove(filePath); err != nil {
+			fmt.Printf("删除旧头像文件失败: %s, 错误: %v\n", filePath, err)
+		} else {
+			fmt.Printf("成功删除旧头像文件: %s\n", filePath)
+		}
+	} else {
+		fmt.Printf("文件不存在，无法删除: %s, 错误: %v\n", filePath, err)
+	}
 }
 
 // generateToken 生成JWT token

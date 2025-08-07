@@ -1,20 +1,76 @@
 <!--pages/ai/index.wxml-->
-<view class="container">
+<view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
+  <!-- 会话管理下拉框 -->
+  <view class="session-manager">
+    <!-- 自定义下拉框 -->
+    <view class="custom-dropdown">
+      <view class="session-picker" bindtap="toggleSessionDropdown">
+        <text class="session-picker-text">{{currentSessionTitle || '新会话'}}</text>
+        <text class="session-picker-arrow {{showSessionDropdown ? 'rotate' : ''}}">▼</text>
+      </view>
+      
+      <!-- 下拉列表 -->
+      <view class="session-dropdown {{showSessionDropdown ? 'show' : ''}}" wx:if="{{showSessionDropdown}}">
+        <scroll-view class="session-list" scroll-y="true">
+          <view 
+            wx:for="{{sessionList}}" 
+            wx:key="id"
+            class="session-item {{item.id === currentSessionId ? 'active' : ''}}"
+            bindtap="selectSession"
+            data-session="{{item}}"
+            data-index="{{index}}"
+          >
+            <text class="session-item-title">{{item.title || '新会话'}}</text>
+            <text class="session-item-count" wx:if="{{item.message_count > 0}}">{{item.message_count}}条</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+    
+    <!-- 删除会话按钮 -->
+    <view class="delete-session-btn" bindtap="onDeleteSession" wx:if="{{sessionList.length > 1}}">
+      <text class="delete-session-icon">🗑️</text>
+    </view>
+    
+    <!-- 新建会话按钮 -->
+    <view class="new-session-btn" bindtap="createNewSession">
+      <text class="new-session-icon">+</text>
+    </view>
+  </view>
+
+  <!-- 遮罩层，点击关闭下拉框 -->
+  <view class="dropdown-mask {{showSessionDropdown ? 'show' : ''}}" bindtap="closeSessionDropdown" wx:if="{{showSessionDropdown}}"></view>
+
+  <!-- 背景选择器 -->
+  <view class="background-selector">
+    <picker 
+      mode="selector" 
+      range="{{['纯白风', '科幻风', '可爱风', '暗黑风']}}" 
+      value="{{selectedBackground === 'white' ? 0 : selectedBackground === 'tech' ? 1 : selectedBackground === 'cute' ? 2 : 3}}"
+      bindchange="onBackgroundChange"
+    >
+      <view class="picker-content">
+        <text class="picker-text">{{selectedBackground === 'white' ? '纯白风' : selectedBackground === 'tech' ? '科幻风' : selectedBackground === 'cute' ? '可爱风' : '暗黑风'}}</text>
+        <text class="picker-arrow">▼</text>
+      </view>
+    </picker>
+  </view>
+
   <!-- 聊天记录 -->
   <scroll-view 
     class="chat-container" 
     scroll-y="true" 
     scroll-into-view="{{scrollToMessage}}"
+    scroll-top="{{scrollTop}}"
     bindscrolltoupper="onScrollToUpper"
   >
     <view class="messages">
       <!-- 欢迎消息 -->
       <view class="message system">
         <view class="message-content">你好！我是你的AI助手。我可以：
-          1. 解答该软件产品的功能和使用方法
-          2. 帮你检索笔记信息
-          3. 和你聊天，成为你的知心朋友
-        </view>
+1. 解答该软件产品的功能和使用方法
+2. 帮你检索笔记信息
+3. 和你聊天，成为你的知心朋友</view>
       </view>
 
       <!-- 消息列表 -->
@@ -25,15 +81,30 @@
         id="msg-{{index}}"
       >
         <view class="avatar">
-          <view class="avatar-icon">{{item.role === 'user' ? '👤' : '🤖'}}</view>
+          <image 
+            wx:if="{{item.role === 'user'}}" 
+            class="avatar-image" 
+            src="{{userAvatar}}" 
+            mode="aspectFill"
+          />
+          <image 
+            wx:else 
+            class="avatar-image" 
+            src="{{botAvatar}}" 
+            mode="aspectFill"
+          />
         </view>
-        <view class="message-content">{{item.content}}</view>
+        <view class="message-content">
+          <text>{{item.content}}</text>
+          <!-- 流式输出光标 -->
+          <text wx:if="{{isStreaming && index === messages.length - 1}}" class="cursor">|</text>
+        </view>
       </view>
 
       <!-- 加载状态 -->
-      <view class="message assistant" wx:if="{{loading}}">
+      <view class="message assistant" wx:if="{{loading && !isStreaming && !switchingSession}}">
         <view class="avatar">
-          <view class="avatar-icon">🤖</view>
+          <image class="avatar-image" src="{{botAvatar}}" mode="aspectFill" />
         </view>
         <view class="message-content">
           <view class="typing-indicator">
@@ -43,6 +114,9 @@
           </view>
         </view>
       </view>
+
+      <!-- 底部标记，用于滚动到页面底部 -->
+      <view id="bottom" class="bottom-marker"></view>
     </view>
   </scroll-view>
 
@@ -60,9 +134,14 @@
         cursor-spacing="10"
         fixed="{{false}}"
         disable-default-padding="{{true}}"
+        disabled="{{isStreaming}}"
       />
-      <view class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
+      <!-- 发送/取消按钮 -->
+      <view wx:if="{{!isStreaming}}" class="send-btn {{inputValue ? 'active' : ''}}" bindtap="onSend">
         发送
+      </view>
+      <view wx:else class="cancel-btn" bindtap="cancelRequest">
+        取消
       </view>
     </view>
   </view>

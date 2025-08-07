@@ -52,3 +52,36 @@ func (h *UploadHandler) UploadImage(c *gin.Context) {
 		},
 	})
 }
+
+// UploadAudio 上传音频文件
+func (h *UploadHandler) UploadAudio(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "未授权"})
+		return
+	}
+
+	// 获取上传的文件
+	file, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "获取文件失败"})
+		return
+	}
+
+	// 上传音频文件
+	filepath, err := h.uploadService.UploadAudio(file, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 构建文件URL
+	fileURL := filepath
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "上传成功",
+		"data": gin.H{
+			"url": fileURL,
+		},
+	})
+}

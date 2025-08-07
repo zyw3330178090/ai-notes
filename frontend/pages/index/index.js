@@ -15,10 +15,15 @@ Page({
     categoryName: '',
     editingCategory: null,
     refreshing: false,
-    loading: false
+    loading: false,
+    // 简化的缓存机制：只缓存所有笔记
+    allNotes: [], // 缓存所有笔记
+    notesCacheTimestamp: 0, // 缓存时间戳
+    cacheExpireTime: 5 * 60 * 1000 // 缓存过期时间：5分钟
   },
 
   onLoad() {
+    console.log('index页面加载')
     // 检查登录状态
     const token = wx.getStorageSync('token')
     if (!token) {
@@ -34,23 +39,72 @@ Page({
   },
 
   onShow() {
-    // 如果需要刷新笔记列表
+    console.log('index页面显示，needRefreshNotes:', app.globalData.needRefreshNotes)
+    
+    // 每次显示页面时都检查是否需要刷新
     if (app.globalData.needRefreshNotes) {
-      this.setData({ page: 1, notes: [] })
-      // 重新加载分类列表和笔记列表
-      this.loadCategories()
-      this.loadNotes()
+      console.log('检测到需要刷新笔记列表')
+      this.setData({ page: 1 })
+      
+      // 如果有新笔记数据，直接添加到缓存
+      if (app.globalData.newNoteData) {
+        console.log('添加新笔记到缓存:', app.globalData.newNoteData)
+        this.addNoteToCache(app.globalData.newNoteData)
+        this.loadCategories()
+        this.filterAndDisplayNotes()
+        app.globalData.newNoteData = null
+      } else {
+        // 编辑模式或需要强制刷新：重新加载数据
+        console.log('编辑模式或强制刷新：重新加载数据')
+        this.loadCategories()
+        this.loadNotes(true) // 强制刷新
+      }
+      
+      app.globalData.needRefreshNotes = false
+    } else {
+      // 如果没有缓存或缓存过期，重新加载
+      if (!this.isCacheValid()) {
+        console.log('缓存无效，重新加载')
+        this.loadNotes(true)
+      } else {
+        // 缓存有效，直接筛选显示
+        this.filterAndDisplayNotes()
+      }
+    }
+  },
+
+  // 页面激活事件（从其他页面返回时触发）
+  onTabItemTap() {
+    console.log('Tab被点击，检查是否需要刷新')
+    // 每次Tab被点击时都检查是否需要刷新
+    if (app.globalData.needRefreshNotes) {
+      console.log('Tab点击检测到需要刷新笔记列表')
+      this.setData({ page: 1 })
+      
+      // 如果有新笔记数据，直接添加到缓存
+      if (app.globalData.newNoteData) {
+        console.log('Tab点击添加新笔记到缓存:', app.globalData.newNoteData)
+        this.addNoteToCache(app.globalData.newNoteData)
+        this.loadCategories()
+        this.filterAndDisplayNotes()
+        app.globalData.newNoteData = null
+      } else {
+        // 编辑模式或需要强制刷新：重新加载数据
+        console.log('Tab点击编辑模式或强制刷新：重新加载数据')
+        this.loadCategories()
+        this.loadNotes(true) // 强制刷新
+      }
+      
       app.globalData.needRefreshNotes = false
     }
   },
 
   onPullDownRefresh() {
     this.setData({
-      page: 1,
-      hasMore: true,
-      notes: []
+      page: 1
     }, () => {
-      this.loadNotes().then(() => {
+      this.clearCache() // 清除缓存
+      this.loadNotes(true).then(() => { // 强制刷新
         wx.stopPullDownRefresh()
       })
     })
@@ -75,11 +129,10 @@ Page({
   // 执行搜索
   onSearch() {
     this.setData({
-      page: 1,
-      notes: [],
-      hasMore: true
+      page: 1
     }, () => {
-      this.loadNotes()
+      // 直接从缓存筛选并显示
+      this.filterAndDisplayNotes()
     })
   },
 
@@ -115,35 +168,44 @@ Page({
   },
 
   // 加载笔记列表
-  loadNotes() {
-    if (!this.data.hasMore) return
+  loadNotes(forceRefresh = false) {
+    // 检查是否需要从后端加载所有笔记
+    if (forceRefresh || !this.isCacheValid()) {
+      this.loadAllNotesFromBackend()
+      return
+    }
 
+    // 从缓存中筛选并显示笔记
+    this.filterAndDisplayNotes()
+  },
+
+  // 从后端加载所有笔记
+  loadAllNotesFromBackend() {
     this.setData({ loading: true })
 
-    let url = `${app.globalData.baseUrl}/notes?page=${this.data.page}&page_size=${this.data.pageSize}`
-    
-    // 修复分类筛选逻辑
-    if (this.data.selectedCategoryId && this.data.selectedCategoryId !== 0) {
-      url += `&category_id=${this.data.selectedCategoryId}`
-    }
-    
-    if (this.data.keyword) {
-      url += `&keyword=${encodeURIComponent(this.data.keyword)}`
-    }
-
     wx.request({
-      url,
+      url: `${app.globalData.baseUrl}/notes?page=1&page_size=1000`, // 获取所有笔记
       method: 'GET',
       header: {
         'Authorization': `Bearer ${app.globalData.token}`
       },
       success: (res) => {
+        console.log('加载所有笔记响应:', res.data)
         if (res.statusCode === 200) {
-          const { notes = [], total = 0 } = res.data.data || {}
+          const { notes = [] } = res.data.data || {}
+          console.log('获取到所有笔记数量:', notes.length)
+          
+          // 缓存所有笔记到本地和全局
           this.setData({
-            notes: this.data.page === 1 ? notes : [...this.data.notes, ...notes],
-            hasMore: (this.data.page === 1 ? notes.length : this.data.notes.length + notes.length) < total
+            allNotes: notes,
+            notesCacheTimestamp: Date.now()
           })
+          
+          // 同时更新全局缓存
+          app.updateNotesCache(notes)
+          
+          // 筛选并显示当前分类的笔记
+          this.filterAndDisplayNotes()
         } else {
           console.error('加载笔记失败:', res)
           wx.showToast({
@@ -165,13 +227,137 @@ Page({
     })
   },
 
+  // 从缓存中筛选并显示笔记
+  filterAndDisplayNotes() {
+    let filteredNotes = [...this.data.allNotes]
+    
+    // 按分类筛选
+    if (this.data.selectedCategoryId && this.data.selectedCategoryId !== 0) {
+      filteredNotes = filteredNotes.filter(note => note.category_id === this.data.selectedCategoryId)
+    }
+    
+    // 按关键词搜索
+    if (this.data.keyword) {
+      const keyword = this.data.keyword.toLowerCase()
+      filteredNotes = filteredNotes.filter(note => 
+        note.title.toLowerCase().includes(keyword) || 
+        note.content.toLowerCase().includes(keyword)
+      )
+    }
+    
+    // 按时间排序（最新的在前）
+    filteredNotes.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+    
+    // 分页处理
+    const startIndex = (this.data.page - 1) * this.data.pageSize
+    const endIndex = startIndex + this.data.pageSize
+    const pageNotes = filteredNotes.slice(startIndex, endIndex)
+    
+    // 如果是第一页，直接设置；如果是加载更多，追加到现有列表
+    const newNotes = this.data.page === 1 ? pageNotes : [...this.data.notes, ...pageNotes]
+    
+    this.setData({
+      notes: newNotes,
+      hasMore: endIndex < filteredNotes.length
+    })
+    
+    console.log('筛选显示笔记:', {
+      total: this.data.allNotes.length,
+      filtered: filteredNotes.length,
+      displayed: newNotes.length,
+      page: this.data.page,
+      category: this.data.selectedCategoryId,
+      keyword: this.data.keyword
+    })
+  },
+
   // 加载更多笔记
   loadMoreNotes() {
     this.setData({
       page: this.data.page + 1
     }, () => {
-      this.loadNotes()
+      // 直接从缓存中加载更多
+      this.filterAndDisplayNotes()
     })
+  },
+
+  // 检查缓存是否有效
+  isCacheValid() {
+    if (this.data.allNotes.length === 0) {
+      return false
+    }
+    
+    const now = Date.now()
+    const isExpired = (now - this.data.notesCacheTimestamp) > this.data.cacheExpireTime
+    
+    return !isExpired
+  },
+
+  // 清除缓存
+  clearCache() {
+    this.setData({
+      allNotes: [],
+      notesCacheTimestamp: 0
+    })
+    console.log('清除所有笔记缓存')
+  },
+
+  // 添加笔记到缓存
+  addNoteToCache(note) {
+    const allNotes = [...this.data.allNotes, note]
+    this.setData({
+      allNotes,
+      notesCacheTimestamp: Date.now()
+    })
+    console.log('添加笔记到缓存:', note.id)
+  },
+
+  // 更新缓存中的笔记
+  updateNoteInCache(updatedNote) {
+    const allNotes = this.data.allNotes.map(note => 
+      note.id === updatedNote.id ? updatedNote : note
+    )
+    this.setData({
+      allNotes,
+      notesCacheTimestamp: Date.now()
+    })
+    
+    // 同时更新全局缓存
+    app.updateNotesCache(allNotes)
+    
+    console.log('更新笔记缓存:', updatedNote.id)
+  },
+
+  // 从缓存中删除笔记
+  removeNoteFromCache(noteId) {
+    const allNotes = this.data.allNotes.filter(note => note.id !== noteId)
+    this.setData({
+      allNotes,
+      notesCacheTimestamp: Date.now()
+    })
+    console.log('从缓存中删除笔记:', noteId)
+  },
+
+  // 更新缓存中笔记的分类（删除分类时使用）
+  updateNotesCategoryInCache(deletedCategoryId, targetCategoryId = null) {
+    const allNotes = this.data.allNotes.map(note => {
+      if (note.category_id === deletedCategoryId) {
+        if (targetCategoryId) {
+          // 移动到目标分类
+          return { ...note, category_id: targetCategoryId }
+        } else {
+          // 删除笔记（返回null，后续会被过滤掉）
+          return null
+        }
+      }
+      return note
+    }).filter(note => note !== null) // 过滤掉被删除的笔记
+    
+    this.setData({
+      allNotes,
+      notesCacheTimestamp: Date.now()
+    })
+    console.log('更新缓存中笔记分类，删除分类ID:', deletedCategoryId, '目标分类ID:', targetCategoryId)
   },
 
   // 点击分类
@@ -181,12 +367,11 @@ Page({
     this.setData({
       selectedCategoryId: categoryId,
       page: 1,
-      notes: [],
-      hasMore: true,
       keyword: '',  // 切换分类时清空搜索关键词
       searchKeyword: ''  // 同时清空搜索输入框的值
     }, () => {
-      this.loadNotes()
+      // 直接从缓存筛选并显示
+      this.filterAndDisplayNotes()
     })
   },
 
@@ -275,6 +460,7 @@ Page({
             title: `${editingCategory ? '编辑' : '添加'}成功`,
             icon: 'success'
           })
+          // 只重新加载分类列表，不清除笔记缓存
           this.loadCategories()
           this.hideCategoryModal()
         } else {
@@ -330,19 +516,42 @@ Page({
             title: '删除成功',
             icon: 'success'
           })
-          // 如果删除的是当前选中的分类，重置选中状态
+          
+          // 如果删除的是当前选中的分类，重置选中状态为"全部"
           if (this.data.selectedCategoryId === editingCategory.id) {
-            this.setData({ selectedCategoryId: null })
+            this.setData({ 
+              selectedCategoryId: null,
+              page: 1,
+              keyword: '',
+              searchKeyword: ''
+            })
           }
+          
+          // 更新缓存中的笔记分类
+          const targetCategoryId = deleteOption === 'move' ? selectedTargetCategory.id : null
+          this.updateNotesCategoryInCache(editingCategory.id, targetCategoryId)
+          
+          // 重新加载分类列表
           this.loadCategories()
-          this.loadNotes()
+          
+          // 从缓存中筛选并显示笔记
+          this.filterAndDisplayNotes()
           this.hideDeleteModal()
+          
+          console.log('删除分类后刷新完成，当前选中分类:', this.data.selectedCategoryId)
         } else {
           wx.showToast({
             title: res.data.error || '删除失败',
             icon: 'none'
           })
         }
+      },
+      fail: (error) => {
+        console.error('删除分类失败:', error)
+        wx.showToast({
+          title: '网络错误',
+          icon: 'none'
+        })
       }
     })
   },
@@ -389,12 +598,12 @@ Page({
     })
   },
 
-  // 删除笔记
+  // 删除笔记（逻辑删除）
   onDeleteNote(e) {
     const note = e.currentTarget.dataset.note
     wx.showModal({
       title: '确认删除',
-      content: '确定要删除这条笔记吗？',
+      content: '确定要删除这条笔记吗？删除后可在回收站中恢复。',
       success: (res) => {
         if (res.confirm) {
           wx.request({
@@ -405,9 +614,11 @@ Page({
             },
             success: (res) => {
               if (res.statusCode === 200) {
-                // 从列表中移除该笔记
-                const notes = this.data.notes.filter(n => n.id !== note.id)
-                this.setData({ notes })
+                // 从缓存中移除笔记（逻辑删除）
+                this.removeNoteFromCache(note.id)
+                
+                // 重新筛选并显示
+                this.filterAndDisplayNotes()
                 
                 // 重新加载分类列表以更新数量
                 this.loadCategories()
@@ -473,14 +684,14 @@ Page({
   onRefresh() {
     this.setData({
       refreshing: true,
-      page: 1,
-      notes: [],
-      hasMore: true
+      page: 1
     }, () => {
+      // 清除缓存并强制刷新
+      this.clearCache()
       // 同时刷新分类和笔记列表
       Promise.all([
         this.loadCategories(),
-        this.loadNotes()
+        this.loadNotes(true) // 强制刷新
       ]).finally(() => {
         this.setData({
           refreshing: false

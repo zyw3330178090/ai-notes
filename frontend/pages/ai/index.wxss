@@ -4,12 +4,307 @@
   flex-direction: column;
   height: 100vh;
   background-color: #f5f5f5;
+  position: relative;
+}
+
+/* 会话管理下拉框 */
+.session-manager {
+  position: fixed;
+  top: 15rpx;
+  left: 20rpx; /* 向左移动，从40rpx改为20rpx */
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10rpx; /* 减少间距，从20rpx改为10rpx */
+}
+
+/* 自定义下拉框样式 */
+.custom-dropdown {
+  position: relative;
+}
+
+.session-picker {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 16rpx 24rpx;
+  border-radius: 30rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx);
+  min-width: 200rpx;
+  max-width: 400rpx;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.session-picker:active {
+  transform: scale(0.95);
+}
+
+.session-picker-text {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-picker-arrow {
+  font-size: 24rpx;
+  color: #666;
+  flex-shrink: 0;
+  transition: transform 0.3s ease;
+}
+
+.session-picker-arrow.rotate {
+  transform: rotate(180deg);
+}
+
+/* 下拉列表样式 */
+.session-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 40rpx rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(15rpx);
+  margin-top: 10rpx;
+  max-height: 400rpx;
+  opacity: 0;
+  transform: translateY(-10rpx);
+  transition: all 0.3s ease;
+  pointer-events: none;
+  z-index: 1001;
+}
+
+.session-dropdown.show {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.session-list {
+  max-height: 400rpx;
+  padding: 10rpx 0;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 24rpx;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  border-bottom: 1rpx solid rgba(0, 0, 0, 0.05);
+}
+
+.session-item:last-child {
+  border-bottom: none;
+}
+
+.session-item:hover {
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.session-item.active {
+  background: rgba(0, 122, 255, 0.15);
+  color: #007AFF;
+}
+
+.session-item-title {
+  font-size: 28rpx;
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item.active .session-item-title {
+  color: #007AFF;
+  font-weight: 500;
+}
+
+.session-item-count {
+  font-size: 24rpx;
+  color: #999;
+  margin-left: 10rpx;
+  flex-shrink: 0;
+}
+
+.session-item.active .session-item-count {
+  color: #007AFF;
+}
+
+/* 遮罩层样式 */
+.dropdown-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: transparent;
+  z-index: 999;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.dropdown-mask.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.new-session-btn {
+  width: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  height: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  background: rgba(0, 122, 255, 0.9);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 20rpx rgba(0, 122, 255, 0.3);
+  backdrop-filter: blur(10rpx);
+}
+
+.new-session-icon {
+  font-size: 28rpx; /* 缩小图标，从36rpx改为28rpx */
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.delete-session-btn {
+  width: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  height: 60rpx; /* 缩小按钮，从80rpx改为60rpx */
+  background: rgba(255, 59, 48, 0.9);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 20rpx rgba(255, 59, 48, 0.3);
+  backdrop-filter: blur(10rpx);
+}
+
+.delete-session-icon {
+  font-size: 28rpx; /* 缩小图标，从36rpx改为28rpx */
+  color: #ffffff;
+}
+
+/* 暗黑风背景下的会话管理样式 */
+.container[style*="linear-gradient"] .session-picker {
+  background: rgba(0, 0, 0, 0.8);
+  border: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-picker-text {
+  color: #ffffff;
+}
+
+.container[style*="linear-gradient"] .session-picker-arrow {
+  color: #ccc;
+}
+
+.container[style*="linear-gradient"] .session-dropdown {
+  background: rgba(0, 0, 0, 0.9);
+  border: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-item {
+  border-bottom: 1rpx solid #444;
+}
+
+.container[style*="linear-gradient"] .session-item:hover {
+  background: rgba(0, 122, 255, 0.2);
+}
+
+.container[style*="linear-gradient"] .session-item.active {
+  background: rgba(0, 122, 255, 0.25);
+}
+
+.container[style*="linear-gradient"] .session-item-title {
+  color: #ffffff;
+}
+
+.container[style*="linear-gradient"] .session-item.active .session-item-title {
+  color: #007AFF;
+}
+
+.container[style*="linear-gradient"] .session-item-count {
+  color: #ccc;
+}
+
+.container[style*="linear-gradient"] .session-item.active .session-item-count {
+  color: #007AFF;
+}
+
+.container[style*="linear-gradient"] .new-session-btn {
+  background: rgba(0, 122, 255, 0.8);
+}
+
+.container[style*="linear-gradient"] .delete-session-btn {
+  background: rgba(255, 59, 48, 0.8);
+}
+
+/* 科幻风和可爱风背景下的会话管理样式 */
+.container[style*="background-image"] .session-picker {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+}
+
+.container[style*="background-image"] .new-session-btn {
+  background: rgba(0, 122, 255, 0.9);
+}
+
+.container[style*="background-image"] .delete-session-btn {
+  background: rgba(255, 59, 48, 0.9);
+}
+
+/* 背景选择器 */
+.background-selector {
+  position: fixed; /* 改为固定定位，不占用文档流空间 */
+  top: 17rpx; /* 与会话管理按钮对齐 */
+  right: 20rpx; /* 向右移动，从40rpx改为20rpx */
+  z-index: 1000; /* 提高z-index确保在最上层 */
+}
+
+.picker-content {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 16rpx 24rpx;
+  border-radius: 30rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx);
+}
+
+.picker-text {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 500;
+}
+
+.picker-arrow {
+  font-size: 24rpx;
+  color: #666;
+}
+
+/* 底部标记 */
+.bottom-marker {
+  height: 1rpx;
+  width: 100%;
+  visibility: hidden;
 }
 
 /* 聊天容器 */
 .chat-container {
   flex: 1;
-  padding: 20rpx;
+  padding: 100rpx 0rpx 20rpx 0rpx; /* 添加顶部padding，为固定定位的按钮留出空间 */
   overflow-y: auto;
 }
 
@@ -23,25 +318,36 @@
 .message {
   display: flex;
   gap: 20rpx;
-  max-width: 80%;
+  max-width: 85%; /* 增加最大宽度 */
 }
 
 .message.user {
   flex-direction: row-reverse;
   align-self: flex-end;
+  margin-left: 60rpx; /* 用户消息向左移动 */
 }
 
 .message.assistant {
   align-self: flex-start;
+  margin-right: 20rpx; /* 助手消息向右移动一点 */
 }
 
 .message.system {
   align-self: center;
   max-width: 90%;
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.9); /* 半透明白色背景 */
   border-radius: 20rpx;
   padding: 20rpx;
   margin: 20rpx 0;
+  backdrop-filter: blur(10rpx); /* 添加模糊效果 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 暗黑风背景下的系统消息样式 */
+.container[style*="linear-gradient"] .message.system {
+  background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
+  color: #ffffff; /* 白色文字 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
 }
 
 .avatar {
@@ -50,6 +356,14 @@
   flex-shrink: 0;
 }
 
+.avatar-image {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+}
+
+/* 移除旧的avatar-icon样式，因为现在使用图片 */
 .avatar-icon {
   width: 100%;
   height: 100%;
@@ -69,7 +383,8 @@
   line-height: 1.6;
   position: relative;
   word-break: break-all;
-  white-space: pre-line;
+  white-space: pre-wrap;
+  word-wrap: break-word;
 }
 
 .user .message-content {
@@ -78,16 +393,35 @@
 }
 
 .assistant .message-content {
-  background: white;
+  background: rgba(255, 255, 255, 0.95); /* 半透明白色背景，适应不同背景 */
   color: #333;
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10rpx); /* 添加模糊效果 */
+}
+
+/* 暗黑风背景下的特殊样式 */
+.container[style*="linear-gradient"] .assistant .message-content {
+  background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
+  color: #ffffff; /* 白色文字 */
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
+}
+
+/* 流式输出光标 */
+.cursor {
+  animation: blink 1s infinite;
+  color: #1296db;
+  font-weight: bold;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 /* 输入区域 */
 .input-container {
-  padding: 20rpx 24rpx;
-  background: white;
-  border-top: 2rpx solid #eee;
+  padding: 5rpx 0 10rpx 0; /* 添加底部padding，留出10rpx空间显示背景 */
+  border-bottom: none; /* 移除边框 */
 }
 
 .input-wrapper {
@@ -139,6 +473,25 @@
 
 .send-btn.active {
   background: #1296db;
+}
+
+/* 取消按钮 */
+.cancel-btn {
+  padding: 0 36rpx;
+  background: #ff4757;
+  color: #fff;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15rpx;
+  font-size: 28rpx;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+
+.cancel-btn:active {
+  background: #ff3742;
 }
 
 /* 加载动画 */

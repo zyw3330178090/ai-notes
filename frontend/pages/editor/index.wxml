@@ -1,15 +1,5 @@
 <!--pages/editor/index.wxml-->
 <view class="container">
-  <!-- 自定义导航栏 -->
-  <view class="custom-nav">
-    <view class="nav-content">
-      <view class="back-btn" bindtap="onCancel">
-        <text class="back-icon">←</text>
-      </view>
-      <text class="nav-title">编辑笔记</text>
-    </view>
-  </view>
-
   <!-- 笔记内容 -->
   <view class="editor-content">
     <!-- 标题输入 -->
@@ -38,36 +28,6 @@
     
     <!-- 内容区域 -->
     <view class="content-area">
-      <!-- 富文本工具栏 -->
-      <view class="toolbar" wx:if="{{isEditing}}">
-        <view class="toolbar-item" bindtap="onFormat" data-format="bold">
-          <text class="iconfont">B</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="italic">
-          <text class="iconfont">I</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="underline">
-          <text class="iconfont">U</text>
-        </view>
-        <view class="toolbar-divider"></view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="header">
-          <text class="iconfont">H</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="list">
-          <text class="iconfont">•</text>
-        </view>
-        <view class="toolbar-divider"></view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="left">
-          <text class="iconfont">←</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="center">
-          <text class="iconfont">↔</text>
-        </view>
-        <view class="toolbar-item" bindtap="onFormat" data-format="right">
-          <text class="iconfont">→</text>
-        </view>
-      </view>
-
       <!-- 内容显示/编辑区域 -->
       <scroll-view 
         class="content-scroll" 
@@ -84,7 +44,7 @@
             bindinput="onContentInput"
             maxlength="-1"
             auto-height="true"
-            style="min-height: 500px;"
+            style="min-height: 600px;"
           />
         </view>
       </scroll-view>
@@ -114,11 +74,11 @@
       </view>
       <view class="feature-item" bindtap="onTakePhoto">
         <text class="feature-item-icon">📸</text>
-        <text class="feature-item-text">拍照</text>
+        <text class="feature-item-text">拍照识别</text>
       </view>
       <view class="feature-item" bindtap="onChooseImage">
-        <text class="feature-item-icon">🖼️</text>
-        <text class="feature-item-text">选择图片</text>
+        <text class="feature-item-icon">📷</text>
+        <text class="feature-item-text">图片识别</text>
       </view>
       <view class="feature-item" bindtap="onStartRecord">
         <text class="feature-item-icon">🎤</text>
@@ -127,6 +87,10 @@
       <view class="feature-item" bindtap="onPolishText">
         <text class="feature-item-icon">✨</text>
         <text class="feature-item-text">AI润色</text>
+      </view>
+      <view class="feature-item" bindtap="onGeneratePodcast">
+        <text class="feature-item-icon">🎙️</text>
+        <text class="feature-item-text">生成播客</text>
       </view>
     </view>
   </view>
@@ -159,6 +123,112 @@
       <view class="modal-buttons">
         <button class="btn cancel" bindtap="hideLinkImportModal">取消</button>
         <button class="btn confirm" bindtap="confirmLinkImport">导入</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 录音弹窗 -->
+  <view class="modal {{showRecordingModal ? 'show' : ''}}">
+    <view class="modal-content recording-modal">
+      <view class="modal-title">录音</view>
+      <view class="recording-content">
+        <view class="recording-icon {{isRecording ? 'recording' : ''}}">
+          <text class="icon">🎤</text>
+        </view>
+        <view class="recording-text">{{recordingText}}</view>
+        <view class="recording-duration" wx:if="{{isRecording}}">
+          {{formatDuration(recordingDuration)}}
+        </view>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="stopRecording" wx:if="{{isRecording}}">停止录音</button>
+        <button class="btn cancel" bindtap="hideRecordingModal" wx:else>取消</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 生成播客弹窗 -->
+  <view class="modal {{showPodcastModal ? 'show' : ''}}">
+    <view class="modal-content podcast-modal">
+      <view class="modal-title">播客</view>
+      <view class="modal-message">选择音色，将当前笔记转换为语音</view>
+      <view class="voice-selection">
+        <view class="voice-option {{selectedVoice === 'Ethan' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Ethan">
+          <text class="voice-icon">👨</text>
+          <text class="voice-name">Ethan (男声)</text>
+          <view class="voice-status">
+            <text wx:if="{{podcastStatuses.Ethan === 'completed'}}" class="status-completed">✓ 已完成</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'processing'}}" class="status-processing">⏳ 生成中</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'pending'}}" class="status-pending">⏸️ 等待中</text>
+            <text wx:elif="{{podcastStatuses.Ethan === 'failed'}}" class="status-failed">❌ 失败</text>
+          </view>
+        </view>
+        <view class="voice-option {{selectedVoice === 'Serena' ? 'selected' : ''}}" bindtap="selectVoice" data-voice="Serena">
+          <text class="voice-icon">👩</text>
+          <text class="voice-name">Serena (女声)</text>
+          <view class="voice-status">
+            <text wx:if="{{podcastStatuses.Serena === 'completed'}}" class="status-completed">✓ 已完成</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'processing'}}" class="status-processing">⏳ 生成中</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'pending'}}" class="status-pending">⏸️ 等待中</text>
+            <text wx:elif="{{podcastStatuses.Serena === 'failed'}}" class="status-failed">❌ 失败</text>
+          </view>
+        </view>
+      </view>
+      <view class="modal-buttons">
+        <button class="btn refresh" bindtap="refreshPodcastStatuses">刷新状态</button>
+        <button class="btn cancel" bindtap="hidePodcastModal">取消</button>
+        <button wx:if="{{podcastStatuses[selectedVoice] === 'completed'}}" class="btn confirm" bindtap="playPodcast" data-voice="{{selectedVoice}}">播放</button>
+        <button wx:else class="btn confirm" bindtap="confirmGeneratePodcast">生成</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 自定义音频播放器弹窗 -->
+  <view class="modal {{showAudioControlModal ? 'show' : ''}}">
+    <view class="modal-content audio-player-modal">
+      <view class="modal-title">音频播放器</view>
+      
+      <!-- 进度条和时间显示 -->
+      <view class="audio-progress-section">
+        <view class="time-display">
+          <text class="current-time">{{formatTime(currentTime)}}</text>
+          <text class="total-time">{{formatTime(duration)}}</text>
+        </view>
+        
+        <!-- 进度条 -->
+        <view class="progress-container">
+          <view class="progress-bar" 
+                bindtouchstart="onProgressTouchStart"
+                bindtouchmove="onProgressTouchMove"
+                bindtouchend="onProgressTouchEnd"
+                bindtap="onProgressTap">
+            <view class="progress-background" bindtap="onProgressBarTap"></view>
+            <view class="progress-fill" style="width: {{duration > 0 ? (currentTime / duration * 100) : 0}}%"></view>
+            <view class="progress-thumb" style="left: {{duration > 0 ? (currentTime / duration * 100) : 0}}%"></view>
+          </view>
+        </view>
+      </view>
+      
+      <!-- 控制按钮 -->
+      <view class="audio-controls">
+        <view class="control-btn skip-backward" bindtap="skipBackward">
+          <text class="control-icon">⏪</text>
+          <text class="control-text">-10s</text>
+        </view>
+        
+        <view class="control-btn play-pause" bindtap="playAudio" data-audio-path="{{currentAudioPath}}">
+          <text class="control-icon">{{isAudioPlaying ? '⏸️' : '▶️'}}</text>
+          <text class="control-text">{{isAudioPlaying ? '暂停' : '播放'}}</text>
+        </view>
+        
+        <view class="control-btn skip-forward" bindtap="skipForward">
+          <text class="control-icon">⏩</text>
+          <text class="control-text">+10s</text>
+        </view>
+      </view>
+      
+      <view class="modal-buttons">
+        <button class="btn cancel" bindtap="hideAudioControlModal">关闭</button>
       </view>
     </view>
   </view>

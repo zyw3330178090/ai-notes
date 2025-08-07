@@ -8,17 +8,34 @@ Page({
     userInfo: {},
     isEditing: false,
     isSaving: false,
-    tempUsername: ''
+    tempUsername: '',
+    tempAvatar: '', // 新增：临时头像路径
+    hasDeletedNotes: false
   },
 
   /**
    * 生命周期函数--监听页面加载
    */
   onLoad(options) {
-    this.getUserProfile();
+    this.loadUserProfile();
+    this.checkDeletedNotes();
   },
 
-  getUserProfile() {
+  /**
+   * 生命周期函数--监听页面显示
+   */
+  onShow() {
+    this.checkDeletedNotes();
+    
+    // 检查是否需要更新回收站图标
+    const app = getApp();
+    if (app.globalData.needRefreshTrashIcon) {
+      this.checkDeletedNotes();
+      app.globalData.needRefreshTrashIcon = false;
+    }
+  },
+
+  loadUserProfile() {
     const token = wx.getStorageSync('token');
     if (!token) {
       wx.redirectTo({ url: '/pages/login/index' });
@@ -47,17 +64,50 @@ Page({
     });
   },
 
+  // 检查是否有已删除的笔记
+  checkDeletedNotes() {
+    const token = wx.getStorageSync('token');
+    if (!token) return;
+
+    wx.request({
+      url: 'http://localhost:8080/api/v1/notes/deleted?page=1&page_size=1',
+      method: 'GET',
+      header: {
+        'Authorization': 'Bearer ' + token
+      },
+      success: (res) => {
+        if (res.statusCode === 200 && res.data.data) {
+          this.setData({
+            hasDeletedNotes: res.data.data.total > 0
+          });
+        }
+      },
+      fail: () => {
+        // 请求失败时不显示错误，静默处理
+      }
+    });
+  },
+
+  // 跳转到回收站页面
+  goToTrash() {
+    wx.navigateTo({
+      url: '/pages/trash/index'
+    });
+  },
+
   startEdit() {
     this.setData({ 
       isEditing: true,
-      tempUsername: this.data.userInfo.username || ''
+      tempUsername: this.data.userInfo.username || '',
+      tempAvatar: '' // 重置临时头像
     });
   },
 
   cancelEdit() {
     this.setData({ 
       isEditing: false,
-      tempUsername: this.data.userInfo.username || ''
+      tempUsername: this.data.userInfo.username || '',
+      tempAvatar: '' // 重置临时头像
     });
   },
 
@@ -74,35 +124,38 @@ Page({
       sourceType: ['album', 'camera'],
       success: (res) => {
         const tempFilePath = res.tempFilePaths[0];
-        this.uploadAvatar(tempFilePath);
+        // 只设置预览，不上传
+        this.setData({
+          tempAvatar: tempFilePath
+        });
       }
     });
   },
 
-  uploadAvatar(filePath) {
-    const token = wx.getStorageSync('token');
-    wx.uploadFile({
-      url: 'http://localhost:8080/api/v1/upload/image',
-      filePath: filePath,
-      name: 'file',
-      header: {
-        'Authorization': 'Bearer ' + token
-      },
-      success: (res) => {
-        const data = JSON.parse(res.data);
-        if (data.message === '上传成功') {
-          const avatarUrl = 'http://localhost:8080' + data.data.url;
-          this.setData({
-            'userInfo.avatar': avatarUrl
-          });
-          wx.showToast({ title: '头像上传成功', icon: 'success' });
-        } else {
-          wx.showToast({ title: '头像上传失败', icon: 'none' });
+  // 上传头像到服务器
+  uploadAvatarToServer(filePath) {
+    return new Promise((resolve, reject) => {
+      const token = wx.getStorageSync('token');
+      wx.uploadFile({
+        url: 'http://localhost:8080/api/v1/user/avatar',
+        filePath: filePath,
+        name: 'avatar',
+        header: {
+          'Authorization': 'Bearer ' + token
+        },
+        success: (res) => {
+          const data = JSON.parse(res.data);
+          if (data.message === '头像上传成功') {
+            const avatarUrl = 'http://localhost:8080' + data.data.avatar_url;
+            resolve(avatarUrl);
+          } else {
+            reject(new Error('头像上传失败'));
+          }
+        },
+        fail: () => {
+          reject(new Error('头像上传失败'));
         }
-      },
-      fail: () => {
-        wx.showToast({ title: '头像上传失败', icon: 'none' });
-      }
+      });
     });
   },
 
@@ -115,37 +168,72 @@ Page({
     this.setData({ isSaving: true });
     const token = wx.getStorageSync('token');
     
-    wx.request({
-      url: 'http://localhost:8080/api/v1/user/profile',
-      method: 'PUT',
-      header: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json'
-      },
-      data: {
-        username: this.data.tempUsername.trim(),
-        avatar: this.data.userInfo.avatar
-      },
-      success: (res) => {
-        if (res.statusCode === 200) {
-          wx.showToast({ title: '保存成功', icon: 'success' });
-          this.setData({ 
-            isEditing: false,
-            'userInfo.username': this.data.tempUsername.trim()
-          });
-          // 重新获取用户信息确保数据同步
-          this.getUserProfile();
-        } else {
-          wx.showToast({ title: '保存失败', icon: 'none' });
+    // 如果有临时头像，先上传头像
+    const saveProfileData = async () => {
+      try {
+        let finalAvatarUrl = this.data.userInfo.avatar;
+        
+        // 如果有临时头像，先上传
+        if (this.data.tempAvatar) {
+          wx.showLoading({ title: '上传头像中...' });
+          finalAvatarUrl = await this.uploadAvatarToServer(this.data.tempAvatar);
+          wx.hideLoading();
         }
-      },
-      fail: () => {
-        wx.showToast({ title: '保存失败', icon: 'none' });
-      },
-      complete: () => {
+        
+        // 更新用户信息
+        wx.request({
+          url: 'http://localhost:8080/api/v1/user/profile',
+          method: 'PUT',
+          header: {
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json'
+          },
+          data: {
+            username: this.data.tempUsername.trim(),
+            avatar: finalAvatarUrl
+          },
+          success: (res) => {
+            if (res.statusCode === 200) {
+              wx.showToast({ title: '保存成功', icon: 'success' });
+              this.setData({ 
+                isEditing: false,
+                'userInfo.username': this.data.tempUsername.trim(),
+                'userInfo.avatar': finalAvatarUrl,
+                tempAvatar: '' // 清空临时头像
+              });
+              
+              // 更新全局用户信息缓存
+              const app = getApp();
+              if (app.globalData.userInfo) {
+                app.globalData.userInfo.username = this.data.tempUsername.trim();
+                app.globalData.userInfo.avatar = finalAvatarUrl;
+              }
+              if (app.globalData.userInfoCache) {
+                app.globalData.userInfoCache.username = this.data.tempUsername.trim();
+                app.globalData.userInfoCache.avatar = finalAvatarUrl;
+              }
+              
+              // 重新获取用户信息确保数据同步
+              this.loadUserProfile();
+            } else {
+              wx.showToast({ title: '保存失败', icon: 'none' });
+            }
+          },
+          fail: () => {
+            wx.showToast({ title: '保存失败', icon: 'none' });
+          },
+          complete: () => {
+            this.setData({ isSaving: false });
+          }
+        });
+      } catch (error) {
+        wx.hideLoading();
+        wx.showToast({ title: '头像上传失败', icon: 'none' });
         this.setData({ isSaving: false });
       }
-    });
+    };
+    
+    saveProfileData();
   },
 
   onLogout() {
@@ -157,13 +245,6 @@ Page({
    * 生命周期函数--监听页面初次渲染完成
    */
   onReady() {
-
-  },
-
-  /**
-   * 生命周期函数--监听页面显示
-   */
-  onShow() {
 
   },
 

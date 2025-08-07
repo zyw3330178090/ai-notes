@@ -1,4 +1,5 @@
 {
-  "navigationStyle": "custom",
-  "usingComponents": {}
+  "navigationBarTitleText": "笔记编辑",
+  "usingComponents": {},
+  "handleBackPress": true
 } 

@@ -64,6 +64,20 @@ var Config = struct {
 		MaxConcurrency     int     `mapstructure:"max_concurrency"`
 		Timeout            int     `mapstructure:"timeout"`
 	} `mapstructure:"bilibili"`
+
+	TTS struct {
+		Provider string `mapstructure:"provider"`
+		Aliyun   struct {
+			BaseUrl string `mapstructure:"baseUrl"`
+			APIKey  string `mapstructure:"apiKey"`
+			Model   string `mapstructure:"model"`
+			Voices  []struct {
+				Name        string `mapstructure:"name"`
+				Value       string `mapstructure:"value"`
+				Description string `mapstructure:"description"`
+			} `mapstructure:"voices"`
+		} `mapstructure:"aliyun"`
+	} `mapstructure:"tts"`
 }{}
 
 func InitConfig() {

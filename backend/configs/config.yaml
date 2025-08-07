@@ -1,17 +1,17 @@
 server:
   port: 8080
-  mode: debug # debug or release
+  mode: release # debug or release
   upload_dir: "uploads" # 文件上传目录
   max_file_size: 10 # 最大文件大小（MB）
   allowed_types: ["image/jpeg", "image/png", "image/gif"] # 允许的文件类型
 
 database:
   driver: mysql
-  host: localhost
+  host: summer-camp-dev.rwlb.rds.aliyuncs.com
   port: 3306
-  username: root
-  password: 88888888
-  dbname: ainotes
+  username: zhengyewei
+  password: XvsQ*n%qvvH%k@dg
+  dbname: zhengyewei
   charset: utf8mb4
   parseTime: true
   loc: Local
@@ -26,6 +26,21 @@ bilibili:
   max_concurrency: 3           # 最大并发数
   timeout: 60                  # 请求超时时间(秒)
 
+# TTS配置
+tts:
+  provider: aliyun
+  aliyun:
+    baseUrl: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+    apiKey: sk-3524630cfbd643b6b76eb35c46090998
+    model: qwen-tts
+    voices:
+      - name: "Ethan"
+        value: "Ethan"
+        description: "男声"
+      - name: "Serena"
+        value: "Serena"
+        description: "女声"
+
 jwt:
   secret: your-secret-key
   expire: 7200 # token过期时间（秒）
@@ -37,7 +52,7 @@ wechat:
 ai:
   provider: aliyun # 可选：openai, aliyun
   aliyun:
-    baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
+    baseUrl: https://dashscope.aliyuncs.com/api/v1
     apiKey: sk-3524630cfbd643b6b76eb35c46090998
     model: qwen-plus
     maxTokens: 2000
