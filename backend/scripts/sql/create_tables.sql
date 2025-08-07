@@ -76,6 +76,36 @@ CREATE TABLE IF NOT EXISTS `vectors` (
   CONSTRAINT `fk_vectors_note_id` FOREIGN KEY (`note_id`) REFERENCES `notes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='向量表';
 
+-- 思维导图表
+CREATE TABLE IF NOT EXISTS `mindmaps` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `note_id` bigint unsigned NOT NULL COMMENT '关联的笔记ID',
+  `data` longtext COLLATE utf8mb4_unicode_ci COMMENT '思维导图JSON数据',
+  `created_at` datetime(3) DEFAULT NULL,
+  `updated_at` datetime(3) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_note_id` (`note_id`),
+  KEY `idx_mindmaps_note_id` (`note_id`),
+  CONSTRAINT `fk_mindmap_note` FOREIGN KEY (`note_id`) REFERENCES `notes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='思维导图表';
+
+-- 播客表
+CREATE TABLE IF NOT EXISTS `podcasts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `note_id` bigint unsigned NOT NULL,
+  `voice` varchar(50) NOT NULL,
+  `audio_path` varchar(500) NOT NULL,
+  `status` enum('pending','processing','completed','failed') DEFAULT 'pending',
+  `generated_at` datetime(3) DEFAULT NULL COMMENT '生成时间',
+  `created_at` datetime(3) DEFAULT NULL,
+  `updated_at` datetime(3) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_podcasts_note_id` (`note_id`),
+  KEY `idx_podcasts_voice` (`voice`),
+  KEY `idx_podcasts_status` (`status`),
+  CONSTRAINT `fk_notes_podcasts` FOREIGN KEY (`note_id`) REFERENCES `notes` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=65 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='播客表';
+
 
 -- AI会话表
 CREATE TABLE IF NOT EXISTS `chat_sessions` (
