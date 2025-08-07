@@ -220,6 +220,13 @@ App({
             if (userData) {
               this.globalData.userInfoCache = userData
               this.globalData.userInfo = userData
+              
+              // 处理AI背景设置
+              if (userData.ai_background) {
+                wx.setStorageSync('userAIBackground', userData.ai_background)
+                console.log('用户AI背景已缓存:', userData.ai_background)
+              }
+              
               console.log('用户信息已缓存')
               resolve(userData)
             } else {
@@ -307,6 +314,11 @@ App({
   // 获取缓存的用户信息
   getUserInfoFromCache() {
     return this.globalData.userInfoCache
+  },
+
+  // 获取缓存的用户AI背景设置
+  getUserAIBackgroundFromCache() {
+    return wx.getStorageSync('userAIBackground')
   },
 
   // 笔记缓存相关方法
