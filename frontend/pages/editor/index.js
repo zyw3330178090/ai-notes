@@ -587,6 +587,9 @@ Page({
     }
 
     // 如果没有缓存摘要，调用API生成
+    // 如果笔记还没有保存（没有ID），直接发送content
+    const requestData = note.id ? { note_id: note.id } : { content: note.content }
+    
     wx.request({
       url: `${app.globalData.baseUrl}/ai/summary`,
       method: 'POST',
@@ -594,9 +597,7 @@ Page({
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${app.globalData.token}`
       },
-      data: {
-        note_id: note.id
-      },
+      data: requestData,
       success: (res) => {
         if (res.statusCode === 200) {
           const summary = res.data.data.summary
