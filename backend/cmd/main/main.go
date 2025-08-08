@@ -174,13 +174,10 @@ func main() {
 	r.GET("/api/v1/ai/chat/stream/ws", aiHandler.ChatStreamWebSocket)
 
 	// 启动服务器
-	port := config.Config.Server.Port
-	if port == 0 {
-		port = 8080
-	}
+	port := 9000
 
 	log.Printf("服务器启动在 :%d", port)
-	if err := r.Run(fmt.Sprintf("0.0.0.0:%d", port)); err != nil {
+	if err := r.Run(fmt.Sprintf(":%d", port)); err != nil {
 		log.Fatalf("服务器启动失败: %v", err)
 	}
 }
