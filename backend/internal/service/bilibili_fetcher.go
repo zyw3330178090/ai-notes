@@ -608,6 +608,12 @@ func (f *BilibiliFetcher) extractBVID(url string) (string, error) {
 		return "", errors.New("invalid Bilibili video URL")
 	}
 
+	// 检查是否是短链接
+	if strings.Contains(url, "b23.tv/") && !strings.Contains(url, "BV") {
+		fmt.Printf("DEBUG: 检测到短链接，尝试解析: %s\n", url)
+		return f.resolveShortURL(url)
+	}
+
 	patterns := []string{
 		`bilibili\.com/video/(BV[0-9A-Za-z]+)`,
 		`b23\.tv/(BV[0-9A-Za-z]+)`,
@@ -622,6 +628,55 @@ func (f *BilibiliFetcher) extractBVID(url string) (string, error) {
 	}
 
 	return "", errors.New("failed to extract BVID from URL")
+}
+
+// resolveShortURL 解析短链接获取真实URL
+func (f *BilibiliFetcher) resolveShortURL(shortURL string) (string, error) {
+	fmt.Printf("DEBUG: 开始解析短链接: %s\n", shortURL)
+
+	// 创建HTTP请求
+	req, err := http.NewRequest("GET", shortURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %v", err)
+	}
+
+	// 设置请求头
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+
+	// 发送请求，不跟随重定向
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+		Timeout: time.Second * 10,
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	// 检查重定向
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		location := resp.Header.Get("Location")
+		if location != "" {
+			fmt.Printf("DEBUG: 重定向到: %s\n", location)
+			// 从重定向URL中提取BV号
+			if strings.Contains(location, "bilibili.com/video/") {
+				re := regexp.MustCompile(`bilibili\.com/video/(BV[0-9A-Za-z]+)`)
+				matches := re.FindStringSubmatch(location)
+				if len(matches) > 1 {
+					fmt.Printf("DEBUG: 从重定向URL提取到BV号: %s\n", matches[1])
+					return matches[1], nil
+				}
+			}
+		}
+	}
+
+	return "", errors.New("无法解析短链接")
 }
 
 // getVideoInfo 获取视频信息
@@ -671,19 +726,24 @@ func (f *BilibiliFetcher) getVideoInfo(bvid string) (*BilibiliVideoInfo, error) 
 
 // IsValidURL 验证是否为有效的B站视频URL
 func (f *BilibiliFetcher) IsValidURL(url string) bool {
+	fmt.Printf("DEBUG: 验证B站URL: %s\n", url)
+
 	patterns := []string{
 		`bilibili\.com/video/(BV[0-9A-Za-z]+)`,
 		`b23\.tv/(BV[0-9A-Za-z]+)`,
+		`b23\.tv/([0-9A-Za-z]+)`, // 支持短链接格式
 	}
 
-	for _, pattern := range patterns {
+	for i, pattern := range patterns {
 		re := regexp.MustCompile(pattern)
 		matches := re.FindStringSubmatch(url)
 		if len(matches) > 1 {
+			fmt.Printf("DEBUG: 匹配模式 %d，提取到ID: %s\n", i+1, matches[1])
 			return true
 		}
 	}
 
+	fmt.Printf("DEBUG: 所有模式都不匹配\n")
 	return false
 }
 

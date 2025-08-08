@@ -139,6 +139,10 @@ Page({
     return new Promise((resolve, reject) => {
       const token = wx.getStorageSync('token');
       const app = getApp();
+      
+      console.log('开始上传头像:', filePath);
+      console.log('上传URL:', `${app.globalData.baseUrl}/user/avatar`);
+      
       wx.uploadFile({
         url: `${app.globalData.baseUrl}/user/avatar`,
         filePath: filePath,
@@ -147,17 +151,30 @@ Page({
           'Authorization': 'Bearer ' + token
         },
         success: (res) => {
-          const data = JSON.parse(res.data);
-          if (data.message === '头像上传成功') {
-            const baseUrl = app.globalData.baseUrl.replace('/api/v1', '');
-            const avatarUrl = baseUrl + data.data.avatar_url;
-            resolve(avatarUrl);
-          } else {
-            reject(new Error('头像上传失败'));
+          console.log('上传响应:', res);
+          console.log('响应数据:', res.data);
+          
+          try {
+            const data = JSON.parse(res.data);
+            console.log('解析后的数据:', data);
+            
+            if (res.statusCode === 200 && data.message === '头像上传成功') {
+              const baseUrl = app.globalData.baseUrl.replace('/api/v1', '');
+              const avatarUrl = baseUrl + data.data.avatar_url;
+              console.log('头像URL:', avatarUrl);
+              resolve(avatarUrl);
+            } else {
+              console.error('上传失败，状态码:', res.statusCode, '消息:', data.message);
+              reject(new Error(data.message || '头像上传失败'));
+            }
+          } catch (error) {
+            console.error('解析响应数据失败:', error);
+            reject(new Error('解析响应数据失败'));
           }
         },
-        fail: () => {
-          reject(new Error('头像上传失败'));
+        fail: (error) => {
+          console.error('上传请求失败:', error);
+          reject(new Error('网络请求失败'));
         }
       });
     });
@@ -233,7 +250,12 @@ Page({
         });
       } catch (error) {
         wx.hideLoading();
-        wx.showToast({ title: '头像上传失败', icon: 'none' });
+        console.error('保存失败:', error);
+        wx.showToast({ 
+          title: error.message || '头像上传失败', 
+          icon: 'none',
+          duration: 3000
+        });
         this.setData({ isSaving: false });
       }
     };

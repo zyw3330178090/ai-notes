@@ -636,33 +636,46 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 
 // FetchContentFromURL 从URL获取内容（不保存到数据库）
 func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*FetchedContent, error) {
+	fmt.Printf("DEBUG: 开始处理URL: %s\n", req.URL)
+	
 	// 根据URL识别平台
 	var fetcher ContentFetcher
+	var platform string
+	
 	for _, f := range contentFetchers {
 		switch f.(type) {
 		case *WeChatFetcher:
 			if f.(*WeChatFetcher).IsValidURL(req.URL) {
 				fetcher = f
+				platform = "wechat"
+				fmt.Printf("DEBUG: 识别为微信文章\n")
 				break
 			}
 		case *BilibiliFetcher:
 			if f.(*BilibiliFetcher).IsValidURL(req.URL) {
 				fetcher = f
+				platform = "bilibili"
+				fmt.Printf("DEBUG: 识别为B站视频\n")
 				break
 			}
 		}
 	}
 
 	if fetcher == nil {
-		return nil, errors.New("不支持的链接类型")
+		fmt.Printf("DEBUG: 无法识别链接类型，URL: %s\n", req.URL)
+		return nil, errors.New("不支持的链接类型，请确保是有效的哔哩哔哩或微信公众号文章链接")
 	}
 
+	fmt.Printf("DEBUG: 使用 %s 采集器处理\n", platform)
+	
 	// 获取内容
 	content, err := fetcher.Fetch(req.URL)
 	if err != nil {
+		fmt.Printf("DEBUG: 采集失败: %v\n", err)
 		return nil, fmt.Errorf("获取内容失败: %v", err)
 	}
 
+	fmt.Printf("DEBUG: 采集成功，标题: %s\n", content.Title)
 	return content, nil
 }
 

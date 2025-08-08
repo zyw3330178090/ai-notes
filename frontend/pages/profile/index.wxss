@@ -86,6 +86,10 @@
   color: #fff;
   text-shadow: 0 2rpx 8rpx rgba(0,0,0,0.2);
   letter-spacing: 2rpx;
+  height: 80rpx;
+  line-height: 80rpx;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .nickname-input {
@@ -98,6 +102,9 @@
   border-radius: 16rpx;
   padding: 16rpx 24rpx;
   min-width: 300rpx;
+  height: 80rpx;
+  line-height: 48rpx;
+  box-sizing: border-box;
   box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.1);
 }
 
