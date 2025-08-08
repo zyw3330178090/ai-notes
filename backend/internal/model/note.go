@@ -49,7 +49,7 @@ type Note struct {
 	Category   *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 
 	// 内容来源相关字段
-	SourceType string `gorm:"type:varchar(20);comment:'来源类型：manual/wechat/bilibili'" json:"source_type"`
+	SourceType string `gorm:"type:varchar(20);comment:'来源类型：manual/wechat'" json:"source_type"`
 	SourceURL  string `gorm:"type:text;comment:'原始链接或OSS地址'" json:"source_url"`
 
 	// 关联关系

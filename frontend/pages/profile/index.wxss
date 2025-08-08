@@ -86,8 +86,8 @@
   color: #fff;
   text-shadow: 0 2rpx 8rpx rgba(0,0,0,0.2);
   letter-spacing: 2rpx;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   display: inline-block;
   vertical-align: middle;
 }
@@ -100,10 +100,10 @@
   background: rgba(255,255,255,0.95);
   border: 2rpx solid rgba(255,255,255,0.8);
   border-radius: 16rpx;
-  padding: 16rpx 24rpx;
+  padding: 0 24rpx;
   min-width: 300rpx;
-  height: 80rpx;
-  line-height: 48rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   box-sizing: border-box;
   box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.1);
 }

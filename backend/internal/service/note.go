@@ -169,7 +169,7 @@ type CreateNoteRequest struct {
 	Title      string `json:"title" binding:"required"`
 	Content    string `json:"content"`
 	CategoryID *uint  `json:"category_id"`
-	SourceType string `json:"source_type"` // 来源类型：manual, bilibili, wechat
+	SourceType string `json:"source_type"` // 来源类型：manual, wechat
 	SourceURL  string `json:"source_url"`  // 来源URL
 }
 
@@ -556,8 +556,7 @@ type CreateNoteFromURLRequest struct {
 
 // 注册内容采集器
 var contentFetchers = map[string]ContentFetcher{
-	"wechat":   NewWeChatFetcher(),
-	"bilibili": NewBilibiliFetcher(),
+	"wechat": NewWeChatFetcher(),
 }
 
 // CreateNoteFromURL 从URL创建笔记
@@ -571,16 +570,11 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 				fetcher = f
 				break
 			}
-		case *BilibiliFetcher:
-			if f.(*BilibiliFetcher).IsValidURL(req.URL) {
-				fetcher = f
-				break
-			}
 		}
 	}
 
 	if fetcher == nil {
-		return nil, errors.New("不支持的链接类型")
+		return nil, errors.New("不支持的链接类型，请确保是有效的微信公众号文章链接")
 	}
 
 	// 获取内容
@@ -637,11 +631,11 @@ func (s *NoteService) CreateNoteFromURL(userID uint, req *CreateNoteFromURLReque
 // FetchContentFromURL 从URL获取内容（不保存到数据库）
 func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*FetchedContent, error) {
 	fmt.Printf("DEBUG: 开始处理URL: %s\n", req.URL)
-	
+
 	// 根据URL识别平台
 	var fetcher ContentFetcher
 	var platform string
-	
+
 	for _, f := range contentFetchers {
 		switch f.(type) {
 		case *WeChatFetcher:
@@ -651,23 +645,16 @@ func (s *NoteService) FetchContentFromURL(req *CreateNoteFromURLRequest) (*Fetch
 				fmt.Printf("DEBUG: 识别为微信文章\n")
 				break
 			}
-		case *BilibiliFetcher:
-			if f.(*BilibiliFetcher).IsValidURL(req.URL) {
-				fetcher = f
-				platform = "bilibili"
-				fmt.Printf("DEBUG: 识别为B站视频\n")
-				break
-			}
 		}
 	}
 
 	if fetcher == nil {
 		fmt.Printf("DEBUG: 无法识别链接类型，URL: %s\n", req.URL)
-		return nil, errors.New("不支持的链接类型，请确保是有效的哔哩哔哩或微信公众号文章链接")
+		return nil, errors.New("不支持的链接类型，请确保是有效的微信公众号文章链接")
 	}
 
 	fmt.Printf("DEBUG: 使用 %s 采集器处理\n", platform)
-	
+
 	// 获取内容
 	content, err := fetcher.Fetch(req.URL)
 	if err != nil {

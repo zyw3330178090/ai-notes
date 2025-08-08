@@ -1029,7 +1029,7 @@ Page({
     
     if (!isValid) {
       wx.showToast({
-        title: '请输入微信公众号或哔哩哔哩的有效链接',
+        title: '请输入微信公众号的有效链接',
         icon: 'none',
         duration: 3000
       })
@@ -1061,9 +1061,7 @@ Page({
           const fetchedContent = res.data.data
           // 根据URL类型确定source_type
           let sourceType = 'manual'
-          if (extractedUrl.includes('bilibili.com') || extractedUrl.includes('b23.tv')) {
-            sourceType = 'bilibili'
-          } else if (extractedUrl.includes('weixin.qq.com')) {
+          if (extractedUrl.includes('weixin.qq.com')) {
             sourceType = 'wechat'
           }
 
@@ -1118,9 +1116,7 @@ Page({
   extractUrlFromText(text) {
     // 支持的平台链接正则表达式
     const urlPatterns = [
-      /https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+/g,  // 微信公众号
-      /https?:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+/g,  // 哔哩哔哩
-      /https?:\/\/b23\.tv\/[a-zA-Z0-9]+/g                     // 哔哩哔哩短链接
+      /https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+/g  // 微信公众号
     ]
     
     // 遍历所有模式，找到第一个匹配的链接
@@ -1138,9 +1134,7 @@ Page({
   isValidUrl(url) {
     // 检查是否是支持的平台链接
     const supportedPatterns = [
-      /^https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+$/,  // 微信公众号
-      /^https?:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+/,  // 哔哩哔哩
-      /^https?:\/\/b23\.tv\/[a-zA-Z0-9]+/                     // 哔哩哔哩短链接
+      /^https?:\/\/mp\.weixin\.qq\.com\/s\/[a-zA-Z0-9_-]+$/  // 微信公众号
     ]
     
     return supportedPatterns.some(pattern => pattern.test(url))
