@@ -1,7 +1,7 @@
 // app.js
 App({
   globalData: {
-    baseUrl: 'http://10.30.10.234:8080/api/v1',
+    baseUrl: 'https://zhengyewei-sc.wepie.com/api/v1',
     token: null,
     userInfo: null,
     needRefreshNotes: false,    // 添加笔记刷新标记
