@@ -42,8 +42,9 @@ Page({
     this.setData({ loading: true });
     const token = wx.getStorageSync('token');
     
+    const app = getApp();
     wx.request({
-      url: `http://localhost:8080/api/v1/notes/deleted?page=${this.data.page}&page_size=${this.data.pageSize}`,
+      url: `${app.globalData.baseUrl}/notes/deleted?page=${this.data.page}&page_size=${this.data.pageSize}`,
       method: 'GET',
       header: {
         'Authorization': 'Bearer ' + token
@@ -192,9 +193,10 @@ Page({
   // 执行批量恢复
   performBatchRestore() {
     const token = wx.getStorageSync('token');
+    const app = getApp();
     
     wx.request({
-      url: 'http://localhost:8080/api/v1/notes/batch/restore',
+      url: `${app.globalData.baseUrl}/notes/batch/restore`,
       method: 'POST',
       header: {
         'Authorization': 'Bearer ' + token,
@@ -250,9 +252,10 @@ Page({
   // 执行批量删除
   performBatchDelete() {
     const token = wx.getStorageSync('token');
+    const app = getApp();
     
     wx.request({
-      url: 'http://localhost:8080/api/v1/notes/batch/permanent-delete',
+      url: `${app.globalData.baseUrl}/notes/batch/permanent-delete`,
       method: 'POST',
       header: {
         'Authorization': 'Bearer ' + token,

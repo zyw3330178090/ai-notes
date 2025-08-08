@@ -41,8 +41,9 @@ Page({
       wx.redirectTo({ url: '/pages/login/index' });
       return;
     }
+    const app = getApp();
     wx.request({
-      url: 'http://localhost:8080/api/v1/user/profile', // 假设后端有此接口
+      url: `${app.globalData.baseUrl}/user/profile`,
       method: 'GET',
       header: {
         'Authorization': 'Bearer ' + token
@@ -69,8 +70,9 @@ Page({
     const token = wx.getStorageSync('token');
     if (!token) return;
 
+    const app = getApp();
     wx.request({
-      url: 'http://localhost:8080/api/v1/notes/deleted?page=1&page_size=1',
+      url: `${app.globalData.baseUrl}/notes/deleted?page=1&page_size=1`,
       method: 'GET',
       header: {
         'Authorization': 'Bearer ' + token
@@ -136,8 +138,9 @@ Page({
   uploadAvatarToServer(filePath) {
     return new Promise((resolve, reject) => {
       const token = wx.getStorageSync('token');
+      const app = getApp();
       wx.uploadFile({
-        url: 'http://localhost:8080/api/v1/user/avatar',
+        url: `${app.globalData.baseUrl}/user/avatar`,
         filePath: filePath,
         name: 'avatar',
         header: {
@@ -146,7 +149,8 @@ Page({
         success: (res) => {
           const data = JSON.parse(res.data);
           if (data.message === '头像上传成功') {
-            const avatarUrl = 'http://localhost:8080' + data.data.avatar_url;
+            const baseUrl = app.globalData.baseUrl.replace('/api/v1', '');
+            const avatarUrl = baseUrl + data.data.avatar_url;
             resolve(avatarUrl);
           } else {
             reject(new Error('头像上传失败'));
@@ -181,8 +185,9 @@ Page({
         }
         
         // 更新用户信息
+        const app = getApp();
         wx.request({
-          url: 'http://localhost:8080/api/v1/user/profile',
+          url: `${app.globalData.baseUrl}/user/profile`,
           method: 'PUT',
           header: {
             'Authorization': 'Bearer ' + token,
