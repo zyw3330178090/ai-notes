@@ -322,6 +322,9 @@ Page({
     const backgrounds = ['white', 'tech', 'cute', 'dark']
     const newBackground = backgrounds[index]
     
+    console.log('切换背景:', newBackground)
+    console.log('新的背景类:', newBackground + '-bg')
+    
     this.setData({
       selectedBackground: newBackground
     })
@@ -378,6 +381,8 @@ Page({
         selectedBackground: 'white'
       })
     }
+    // 添加调试信息
+    console.log('当前设置的背景类:', this.data.selectedBackground + '-bg')
   },
 
   // 保存用户AI背景设置

@@ -1,5 +1,18 @@
 <!--pages/ai/index.wxml-->
-<view class="container" style="{{selectedBackground === 'white' ? 'background-color: #ffffff;' : selectedBackground === 'tech' ? 'background-image: url(\"../../assets/images/background-tech.png\"); background-size: cover; background-position: center;' : selectedBackground === 'cute' ? 'background-image: url(\"../../assets/images/background-cute.png\"); background-size: cover; background-position: center;' : 'background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);'}}">
+<view class="container {{selectedBackground}}-bg">
+  <!-- 背景图片备用方案 -->
+  <image 
+    wx:if="{{selectedBackground === 'tech'}}" 
+    class="background-image" 
+    src="../../assets/images/background-tech.png" 
+    mode="aspectFill"
+  />
+  <image 
+    wx:if="{{selectedBackground === 'cute'}}" 
+    class="background-image" 
+    src="../../assets/images/background-cute.png" 
+    mode="aspectFill"
+  />
   <!-- 会话管理下拉框 -->
   <view class="session-manager">
     <!-- 自定义下拉框 -->

@@ -934,7 +934,7 @@ func (s *AIService) SpeechToText(audioURL string) (string, error) {
 // aliyunSpeechToText 阿里云语音转文字（使用通义千问ASR）
 func (s *AIService) aliyunSpeechToText(audioURL string) (string, error) {
 	// 使用通义千问ASR API
-	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+	apiKey := "sk-a764ba77b71a47c88378d445fb375152"
 	url := "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 
 	// 构建请求体

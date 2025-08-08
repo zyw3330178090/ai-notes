@@ -3,8 +3,41 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background-color: #f5f5f5;
   position: relative;
+}
+
+/* 背景样式 */
+.white-bg {
+  background-color: #ffffff;
+}
+
+.tech-bg {
+  background-image: url('../../assets/images/background-tech.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.cute-bg {
+  background-image: url('../../assets/images/background-cute.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.dark-bg {
+  background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%);
+}
+
+/* 背景图片备用方案 */
+.background-image {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
 }
 
 /* 会话管理下拉框 */
@@ -196,71 +229,74 @@
 }
 
 /* 暗黑风背景下的会话管理样式 */
-.container[style*="linear-gradient"] .session-picker {
+.dark-bg .session-picker {
   background: rgba(0, 0, 0, 0.8);
   border: 1rpx solid #444;
 }
 
-.container[style*="linear-gradient"] .session-picker-text {
+.dark-bg .session-picker-text {
   color: #ffffff;
 }
 
-.container[style*="linear-gradient"] .session-picker-arrow {
+.dark-bg .session-picker-arrow {
   color: #ccc;
 }
 
-.container[style*="linear-gradient"] .session-dropdown {
+.dark-bg .session-dropdown {
   background: rgba(0, 0, 0, 0.9);
   border: 1rpx solid #444;
 }
 
-.container[style*="linear-gradient"] .session-item {
+.dark-bg .session-item {
   border-bottom: 1rpx solid #444;
 }
 
-.container[style*="linear-gradient"] .session-item:hover {
+.dark-bg .session-item:hover {
   background: rgba(0, 122, 255, 0.2);
 }
 
-.container[style*="linear-gradient"] .session-item.active {
+.dark-bg .session-item.active {
   background: rgba(0, 122, 255, 0.25);
 }
 
-.container[style*="linear-gradient"] .session-item-title {
+.dark-bg .session-item-title {
   color: #ffffff;
 }
 
-.container[style*="linear-gradient"] .session-item.active .session-item-title {
+.dark-bg .session-item.active .session-item-title {
   color: #007AFF;
 }
 
-.container[style*="linear-gradient"] .session-item-count {
+.dark-bg .session-item-count {
   color: #ccc;
 }
 
-.container[style*="linear-gradient"] .session-item.active .session-item-count {
+.dark-bg .session-item.active .session-item-count {
   color: #007AFF;
 }
 
-.container[style*="linear-gradient"] .new-session-btn {
+.dark-bg .new-session-btn {
   background: rgba(0, 122, 255, 0.8);
 }
 
-.container[style*="linear-gradient"] .delete-session-btn {
+.dark-bg .delete-session-btn {
   background: rgba(255, 59, 48, 0.8);
 }
 
 /* 科幻风和可爱风背景下的会话管理样式 */
-.container[style*="background-image"] .session-picker {
+.tech-bg .session-picker,
+.cute-bg .session-picker {
   background: rgba(255, 255, 255, 0.95);
   border: 1rpx solid rgba(255, 255, 255, 0.3);
 }
 
-.container[style*="background-image"] .new-session-btn {
+.tech-bg .new-session-btn,
+.cute-bg .new-session-btn {
   background: rgba(0, 122, 255, 0.9);
 }
 
-.container[style*="background-image"] .delete-session-btn {
+.tech-bg .delete-session-btn,
+.cute-bg .delete-session-btn {
   background: rgba(255, 59, 48, 0.9);
 }
 
@@ -344,7 +380,7 @@
 }
 
 /* 暗黑风背景下的系统消息样式 */
-.container[style*="linear-gradient"] .message.system {
+.dark-bg .message.system {
   background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
   color: #ffffff; /* 白色文字 */
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
@@ -400,7 +436,7 @@
 }
 
 /* 暗黑风背景下的特殊样式 */
-.container[style*="linear-gradient"] .assistant .message-content {
+.dark-bg .assistant .message-content {
   background: rgba(255, 255, 255, 0.1); /* 暗黑风下使用更透明的背景 */
   color: #ffffff; /* 白色文字 */
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);

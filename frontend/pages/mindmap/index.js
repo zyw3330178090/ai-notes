@@ -45,6 +45,8 @@ Page({
     }
   },
 
+
+
   // 计算movable-view的初始位置，使思维导图居中
   calculateInitialPosition() {
     const query = wx.createSelectorQuery()
@@ -482,14 +484,10 @@ Page({
 
   // 处理缩放手势
   onScale(e) {
-    let newScale = this.data.scale * e.detail.scale
-    
-    // 限制缩放范围
-    newScale = Math.max(this.data.minScale, Math.min(this.data.maxScale, newScale))
-    
+    // 只在缩放结束时关闭节点菜单，不更新scale值
+    // 让movable-view自己管理缩放状态，避免抖动
     this.setData({
-      scale: newScale,
-      showNodeMenu: false  // 缩放时关闭节点菜单
+      showNodeMenu: false
     })
   },
 
@@ -522,8 +520,9 @@ Page({
 
   // 重置缩放
   resetScale() {
+    // 由于移除了scale-value绑定，movable-view会自己管理缩放状态
+    // 只需要关闭节点菜单即可
     this.setData({
-      scale: 1,
       showNodeMenu: false
     })
   }

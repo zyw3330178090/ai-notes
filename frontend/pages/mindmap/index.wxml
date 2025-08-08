@@ -7,7 +7,6 @@
       scale="{{true}}"
       scale-min="{{minScale}}"
       scale-max="{{maxScale}}"
-      scale-value="{{scale}}"
       x="{{movableViewX}}"
       y="{{movableViewY}}"
       bindscale="onScale"

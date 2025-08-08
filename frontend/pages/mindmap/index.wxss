@@ -197,37 +197,7 @@
   align-items: center;
 }
 
-/* 添加弯曲连接线效果 */
-.branch-container::after {
-  content: '';
-  position: absolute;
-  left: -60rpx;
-  top: 50%;
-  width: 60rpx;
-  height: 60rpx;
-  border: 3rpx solid transparent;
-  border-top: 3rpx solid #d0d0d0;
-  border-right: 3rpx solid #d0d0d0;
-  border-radius: 0 30rpx 0 0;
-  transform: translateY(-50%);
-  z-index: 1;
-  /* 添加阴影效果 */
-  filter: drop-shadow(0 1rpx 2rpx rgba(0, 0, 0, 0.1));
-}
 
-.branch-container::before {
-  content: '';
-  position: absolute;
-  left: -60rpx;
-  top: 50%;
-  width: 60rpx;
-  height: 3rpx;
-  background: linear-gradient(90deg, #d0d0d0 0%, #c0c0c0 30%, #d0d0d0 70%, #e0e0e0 100%);
-  border-radius: 2rpx;
-  transform: translateY(-50%);
-  /* 添加阴影效果 */
-  box-shadow: 0 1rpx 2rpx rgba(0, 0, 0, 0.1);
-}
 
 .edit-modal {
   position: fixed;

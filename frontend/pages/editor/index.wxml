@@ -72,13 +72,9 @@
         <text class="feature-item-icon">🔗</text>
         <text class="feature-item-text">链接导入</text>
       </view>
-      <view class="feature-item" bindtap="onTakePhoto">
-        <text class="feature-item-icon">📸</text>
-        <text class="feature-item-text">拍照识别</text>
-      </view>
       <view class="feature-item" bindtap="onChooseImage">
         <text class="feature-item-icon">📷</text>
-        <text class="feature-item-text">图片识别</text>
+        <text class="feature-item-text">图文识别</text>
       </view>
       <view class="feature-item" bindtap="onStartRecord">
         <text class="feature-item-icon">🎤</text>
