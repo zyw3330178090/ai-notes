@@ -7,7 +7,7 @@ server:
 
 database:
   driver: mysql
-  host: summer-camp-dev.rwlb.rds.aliyuncs.com
+  host: pc-bp13v2788pv3fa00d.rwlb.rds.aliyuncs.com
   port: 3306
   username: zhengyewei
   password: XvsQ*n%qvvH%k@dg
