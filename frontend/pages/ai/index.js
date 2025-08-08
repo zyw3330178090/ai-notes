@@ -743,7 +743,7 @@ Page({
     // 使用WebSocket实现真正的流式输出
     // 由于微信小程序对SSE支持有限，我们使用WebSocket
     // 使用域名:端口方式访问WebSocket，端口9000
-    const wsUrl = 'ws://zhengyewei-sc.wepie.com/api/v1/ai/chat/stream/ws?token=' + app.globalData.token
+    const wsUrl = 'wss://zhengyewei-sc.wepie.com/api/v1/ai/chat/stream/ws?token=' + app.globalData.token
     
     // 创建WebSocket连接
     this.ws = wx.connectSocket({
