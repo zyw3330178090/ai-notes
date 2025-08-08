@@ -182,17 +182,10 @@ func (f *BilibiliFetcher) downloadAndExtractAudio(url string) (string, error) {
 	// 生成临时文件名
 	tempFile := filepath.Join(tempDir, fmt.Sprintf("bilibili_%d.mp3", time.Now().Unix()))
 
-	// 使用yt-dlp下载视频并提取音频
-	cmd := exec.Command("yt-dlp",
-		"-x",                    // 提取音频
-		"--audio-format", "mp3", // 音频格式
-		"--audio-quality", "0", // 最高质量
-		"-o", tempFile, // 输出文件
-		url)
-
-	output, err := cmd.CombinedOutput()
+	// 使用专门的B站下载函数
+	err = downloadBilibiliVideo(url, tempFile)
 	if err != nil {
-		return "", fmt.Errorf("yt-dlp failed: %v, output: %s", err, string(output))
+		return "", fmt.Errorf("下载B站视频失败: %v", err)
 	}
 
 	// 检查文件是否存在
@@ -892,7 +885,7 @@ func (f *BilibiliFetcher) formatTime(seconds float64) string {
 
 // transcribeWithQwen 使用通义千问ASR进行音频转文本
 func (f *BilibiliFetcher) transcribeWithQwen(audioURL string) (string, error) {
-	apiKey := "sk-28620a94060e447f978ab436bbad899b"
+	apiKey := "sk-a764ba77b71a47c88378d445fb375152"
 	url := "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 
 	// 构建请求体
@@ -981,4 +974,139 @@ func (f *BilibiliFetcher) transcribeWithQwen(audioURL string) (string, error) {
 	}
 
 	return "", fmt.Errorf("响应中没有找到转写文本")
+}
+
+// downloadBilibiliVideo 专门的B站视频下载函数，提供多种策略
+func downloadBilibiliVideo(url string, outputPath string) error {
+	// 首先获取B站安全令牌
+	secToken, err := getBilibiliSecToken(url)
+	if err != nil {
+		fmt.Printf("获取安全令牌失败: %v，尝试不使用令牌下载\n", err)
+	} else {
+		fmt.Printf("获取到安全令牌: %s\n", secToken[:50]+"...")
+	}
+
+	// 策略1: 标准下载
+	strategies := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "标准下载",
+			args: []string{
+				"-x", "--audio-format", "mp3", "--audio-quality", "0",
+				"--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+				"--referer", "https://www.bilibili.com",
+				"--cookies-from-browser", "chrome",
+				"--retries", "3", "--fragment-retries", "3",
+				"--sleep-interval", "2", "--max-sleep-interval", "5",
+				"-o", outputPath, url,
+			},
+		},
+		{
+			name: "备用策略1",
+			args: []string{
+				"-x", "--audio-format", "mp3", "--audio-quality", "0",
+				"--user-agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+				"--referer", "https://www.bilibili.com",
+				"--no-check-certificates", "--ignore-errors",
+				"--retries", "5", "--fragment-retries", "5",
+				"--sleep-interval", "3", "--max-sleep-interval", "8",
+				"-o", outputPath, url,
+			},
+		},
+		{
+			name: "备用策略2",
+			args: []string{
+				"-x", "--audio-format", "mp3", "--audio-quality", "0",
+				"--user-agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+				"--referer", "https://www.bilibili.com",
+				"--extractor-args", "bilibili:username=;password=",
+				"--retries", "10", "--fragment-retries", "10",
+				"--sleep-interval", "5", "--max-sleep-interval", "10",
+				"--force-generic-extractor",
+				"-o", outputPath, url,
+			},
+		},
+	}
+
+	// 如果有安全令牌，添加到所有策略中
+	if secToken != "" {
+		for i := range strategies {
+			strategies[i].args = append(strategies[i].args, "--add-header", "X-BILI-SEC-TOKEN: "+secToken)
+		}
+	}
+
+	for i, strategy := range strategies {
+		fmt.Printf("尝试策略 %d: %s\n", i+1, strategy.name)
+
+		cmd := exec.Command("yt-dlp", strategy.args...)
+		output, err := cmd.CombinedOutput()
+
+		if err == nil {
+			// 检查文件是否存在
+			if _, statErr := os.Stat(outputPath); statErr == nil {
+				fmt.Printf("策略 %d 成功: %s\n", i+1, strategy.name)
+				return nil
+			}
+		}
+
+		fmt.Printf("策略 %d 失败: %v, 输出: %s\n", i+1, err, string(output))
+
+		// 如果不是最后一个策略，等待一下再尝试下一个
+		if i < len(strategies)-1 {
+			time.Sleep(2 * time.Second)
+		}
+	}
+
+	return fmt.Errorf("所有下载策略都失败了")
+}
+
+// getBilibiliSecToken 获取B站安全令牌
+func getBilibiliSecToken(url string) (string, error) {
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+
+	req, err := http.NewRequest("HEAD", url, nil)
+	if err != nil {
+		return "", err
+	}
+
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("Referer", "https://www.bilibili.com")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	// 从响应头中获取安全令牌
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "X-BILI-SEC-TOKEN" {
+			return cookie.Value, nil
+		}
+	}
+
+	// 如果没有找到Cookie，尝试从Set-Cookie头中解析
+	setCookie := resp.Header.Get("Set-Cookie")
+	if setCookie != "" {
+		// 简单的Cookie解析
+		if strings.Contains(setCookie, "X-BILI-SEC-TOKEN=") {
+			start := strings.Index(setCookie, "X-BILI-SEC-TOKEN=")
+			if start != -1 {
+				start += len("X-BILI-SEC-TOKEN=")
+				end := strings.Index(setCookie[start:], ";")
+				if end == -1 {
+					end = len(setCookie)
+				} else {
+					end += start
+				}
+				return setCookie[start:end], nil
+			}
+		}
+	}
+
+	return "", fmt.Errorf("未找到安全令牌")
 }
