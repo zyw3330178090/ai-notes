@@ -10,7 +10,6 @@ Thumbs.db
 *.swo
 
 # 后端
-backend/uploads/
 backend/tmp/
 backend/logs/
 backend/bin/
