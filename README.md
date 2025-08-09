@@ -64,23 +64,82 @@
 ```
 zhengyewei/
 ├── backend/                 # Go后端
-│   ├── cmd/main/           # 主程序入口
+│   ├── cmd/
+│   │   └── main/
+│   │       └── main.go     # 主程序入口
 │   ├── configs/            # 配置文件
+│   │   ├── config_prod.yaml
+│   │   ├── config.yaml
+│   │   └── config.yaml.backup
 │   ├── internal/           # 内部包
 │   │   ├── api/           # API处理器
+│   │   │   ├── ai.go
+│   │   │   ├── category.go
+│   │   │   ├── chat_session.go
+│   │   │   ├── mindmap.go
+│   │   │   ├── note.go
+│   │   │   ├── podcast.go
+│   │   │   ├── rag.go
+│   │   │   ├── tts.go
+│   │   │   ├── upload.go
+│   │   │   └── user.go
 │   │   ├── config/        # 配置管理
+│   │   │   └── config.go
 │   │   ├── model/         # 数据模型
+│   │   │   ├── category.go
+│   │   │   ├── chat.go
+│   │   │   ├── mindmap.go
+│   │   │   ├── note.go
+│   │   │   ├── podcast.go
+│   │   │   ├── user.go
+│   │   │   └── vector.go
 │   │   └── service/       # 业务逻辑
+│   │       ├── ai.go
+│   │       ├── category.go
+│   │       ├── chat_session.go
+│   │       ├── content_fetcher.go
+│   │       ├── mindmap.go
+│   │       ├── nickname_generator.go
+│   │       ├── note.go
+│   │       ├── podcast.go
+│   │       ├── rag.go
+│   │       ├── tts.go
+│   │       ├── upload.go
+│   │       ├── user.go
+│   │       └── wechat_fetcher.go
 │   ├── pkg/               # 公共包
 │   │   ├── database/      # 数据库连接
+│   │   │   └── mysql.go
 │   │   └── middleware/    # 中间件
+│   │       ├── cors.go
+│   │       └── jwt.go
 │   ├── scripts/           # 数据库脚本
-│   └── uploads/           # 上传文件目录
+│   │   ├── README.md
+│   │   └── sql/
+│   │       └── create_tables.sql
+│   ├── uploads/           # 上传文件目录
+│   │   ├── audio/         # 音频文件
+│   │   ├── temp/          # 临时文件
+│   │   └── user_1/        # 用户上传文件
+│   ├── go.mod
+│   └── go.sum
 ├── frontend/              # 微信小程序前端
 │   ├── pages/            # 页面文件
+│   │   ├── ai/           # AI对话页面
+│   │   ├── editor/       # 编辑器页面
+│   │   ├── index/        # 首页
+│   │   ├── login/        # 登录页面
+│   │   ├── mindmap/      # 思维导图页面
+│   │   ├── profile/      # 个人资料页面
+│   │   ├── sessions/     # 会话列表页面
+│   │   └── trash/        # 回收站页面
 │   ├── assets/           # 静态资源
-│   ├── utils/            # 工具函数
-│   └── static/           # 静态文件
+│   │   └── images/       # 图片资源
+│   ├── app.js           # 小程序入口文件
+│   ├── app.json         # 小程序配置文件
+│   ├── app.wxss         # 全局样式文件
+│   ├── package.json     # 依赖配置
+│   └── project.config.json # 项目配置文件
 └── README.md
 ```
 
@@ -127,16 +186,13 @@ mysql -u root -p -e "CREATE DATABASE ai_notes CHARACTER SET utf8mb4 COLLATE utf8
 
 # 初始化数据库表
 cd scripts
-./init_database.sh
-
-# 如果是从旧版本升级，需要执行向量表迁移
-mysql -u root -p ai_notes < scripts/sql/create_tables.sql
+mysql -u root -p ai_notes < sql/create_tables.sql
 ```
 
 4. **配置环境**
 ```bash
 # 复制配置文件
-cp configs/config.yaml.example configs/config.yaml
+cp configs/config.yaml configs/config.yaml.backup
 
 # 编辑配置文件
 vim configs/config.yaml
@@ -158,7 +214,7 @@ npm install
 2. **配置微信小程序**
 - 在微信开发者工具中导入项目
 - 配置AppID和服务器域名
-- 修改`utils/request.ts`中的API地址
+- 修改API地址配置
 
 3. **编译运行**
 - 在微信开发者工具中编译运行
