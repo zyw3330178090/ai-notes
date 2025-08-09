@@ -82,6 +82,7 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 
 	// 检查用户是否存在
 	var user model.User
+	var isNewUser bool
 	if err := s.db.Where("openid = ?", result.OpenID).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// 为新用户生成昵称
@@ -99,6 +100,7 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 			if err := s.db.Create(&user).Error; err != nil {
 				return nil, fmt.Errorf("创建用户失败: %v", err)
 			}
+			isNewUser = true
 		} else {
 			return nil, fmt.Errorf("查询用户失败: %v", err)
 		}
@@ -130,6 +132,14 @@ func (s *UserService) WeChatLogin(req *WeChatLoginRequest) (*WeChatLoginResponse
 		}
 	}
 
+	// 为新用户创建默认分类
+	if isNewUser {
+		if err := s.createDefaultCategory(user.ID); err != nil {
+			// 记录错误但不影响登录流程
+			fmt.Printf("为新用户创建默认分类失败: %v\n", err)
+		}
+	}
+
 	// 生成JWT token
 	token, err := s.generateToken(user.ID)
 	if err != nil {
@@ -156,9 +166,9 @@ func (s *UserService) GetUserByID(id uint) (*model.User, error) {
 
 // UpdateUserProfileRequest 更新用户信息请求
 type UpdateUserProfileRequest struct {
-	Username      string `json:"username"`
-	Avatar        string `json:"avatar"`
-	AIBackground  string `json:"ai_background"`
+	Username     string `json:"username"`
+	Avatar       string `json:"avatar"`
+	AIBackground string `json:"ai_background"`
 }
 
 // UpdateUserProfile 更新用户信息
@@ -255,4 +265,30 @@ func (s *UserService) generateToken(userID uint) (string, error) {
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(config.Config.JWT.Secret))
+}
+
+// createDefaultCategory 为新用户创建默认分类
+func (s *UserService) createDefaultCategory(userID uint) error {
+	// 检查用户是否已有分类
+	var count int64
+	if err := s.db.Model(&model.Category{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
+		return fmt.Errorf("检查用户分类失败: %v", err)
+	}
+
+	// 如果用户已有分类，不需要创建默认分类
+	if count > 0 {
+		return nil
+	}
+
+	// 创建默认分类
+	defaultCategory := &model.Category{
+		Name:   "默认分类",
+		UserID: userID,
+	}
+
+	if err := s.db.Create(defaultCategory).Error; err != nil {
+		return fmt.Errorf("创建默认分类失败: %v", err)
+	}
+
+	return nil
 }
