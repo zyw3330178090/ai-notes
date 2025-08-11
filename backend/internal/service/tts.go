@@ -503,8 +503,16 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 	// 创建文件列表
 	listFile := filepath.Join(os.TempDir(), "audio_list.txt")
 	listContent := ""
+	
+	// 获取当前工作目录的绝对路径
+	currentDir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("获取当前工作目录失败: %v", err)
+	}
+	
 	for _, path := range audioPaths {
-		fullPath := filepath.Join("uploads", path)
+		// 使用绝对路径，确保FFmpeg能找到文件
+		fullPath := filepath.Join(currentDir, "uploads", path)
 		listContent += fmt.Sprintf("file '%s'\n", fullPath)
 	}
 
@@ -518,7 +526,7 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 
 	// 检查输入文件是否存在
 	for _, path := range audioPaths {
-		fullPath := filepath.Join("uploads", path)
+		fullPath := filepath.Join(currentDir, "uploads", path)
 		if _, err := os.Stat(fullPath); os.IsNotExist(err) {
 			return fmt.Errorf("输入音频文件不存在: %s", fullPath)
 		}
