@@ -503,13 +503,13 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 	// 创建文件列表
 	listFile := filepath.Join(os.TempDir(), "audio_list.txt")
 	listContent := ""
-	
+
 	// 获取当前工作目录的绝对路径
 	currentDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("获取当前工作目录失败: %v", err)
 	}
-	
+
 	for _, path := range audioPaths {
 		// 使用绝对路径，确保FFmpeg能找到文件
 		fullPath := filepath.Join(currentDir, "uploads", path)
@@ -533,12 +533,16 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 	}
 
 	// 执行ffmpeg命令
+	// 由于输入音频可能是WAV格式，需要重新编码为MP3
 	cmd := exec.Command("ffmpeg",
 		"-f", "concat",
 		"-safe", "0",
 		"-i", listFile,
-		"-c", "copy",
-		"-y", // 覆盖输出文件
+		"-c:a", "libmp3lame",  // 使用MP3编码器
+		"-b:a", "128k",        // 设置比特率为128kbps
+		"-ar", "24000",        // 设置采样率为24kHz
+		"-ac", "1",            // 设置为单声道
+		"-y",                  // 覆盖输出文件
 		outputPath)
 
 	log.Printf("执行FFmpeg命令: %s", strings.Join(cmd.Args, " "))
