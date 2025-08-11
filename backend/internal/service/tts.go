@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -100,19 +101,19 @@ func (s *TTSService) podcastWorker(workerID int) {
 
 // processPodcastTask 处理播客生成任务
 func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
-	fmt.Printf("[Worker %d] 开始生成播客: 笔记ID=%d, 用户ID=%d, 音色=%s\n",
+	log.Printf("[Worker %d] 开始生成播客: 笔记ID=%d, 用户ID=%d, 音色=%s",
 		workerID, task.NoteID, task.UserID, task.Voice)
 
 	// 确保播客记录存在，如果不存在则创建
 	if err := s.podcastService.CreatePodcastTask(task.NoteID, task.Voice); err != nil {
-		fmt.Printf("[Worker %d] 创建播客任务失败: 笔记ID=%d, 错误=%v\n",
+		log.Printf("[Worker %d] 创建播客任务失败: 笔记ID=%d, 错误=%v",
 			workerID, task.NoteID, err)
 		return
 	}
 
 	// 更新状态为处理中
 	if err := s.podcastService.UpdatePodcastStatus(task.NoteID, task.Voice, "processing"); err != nil {
-		fmt.Printf("[Worker %d] 更新播客状态失败: 笔记ID=%d, 错误=%v\n",
+		log.Printf("[Worker %d] 更新播客状态失败: 笔记ID=%d, 错误=%v",
 			workerID, task.NoteID, err)
 		return
 	}
@@ -122,7 +123,7 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 	var audioPaths []string
 
 	for i, segment := range segments {
-		fmt.Printf("[Worker %d] 生成第%d段音频，长度: %d字符\n",
+		log.Printf("[Worker %d] 生成第%d段音频，长度: %d字符",
 			workerID, i+1, len(segment))
 
 		// 添加重试机制
@@ -132,7 +133,7 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 
 		for retry := 0; retry < maxRetries; retry++ {
 			if retry > 0 {
-				fmt.Printf("[Worker %d] 第%d段音频生成失败，第%d次重试...\n",
+				log.Printf("[Worker %d] 第%d段音频生成失败，第%d次重试...",
 					workerID, i+1, retry+1)
 				// 重试前等待一段时间
 				time.Sleep(time.Duration(retry+1) * 2 * time.Second)
@@ -143,12 +144,12 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 				break
 			}
 
-			fmt.Printf("[Worker %d] 第%d段音频生成失败 (尝试 %d/%d): 错误=%v\n",
+			log.Printf("[Worker %d] 第%d段音频生成失败 (尝试 %d/%d): 错误=%v",
 				workerID, i+1, retry+1, maxRetries, err)
 		}
 
 		if err != nil {
-			fmt.Printf("[Worker %d] 第%d段音频生成最终失败: 错误=%v\n",
+			log.Printf("[Worker %d] 第%d段音频生成最终失败: 错误=%v",
 				workerID, i+1, err)
 			// 清理已生成的音频文件
 			for _, path := range audioPaths {
@@ -166,7 +167,7 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 
 	// 如果有多段，需要合并
 	if len(audioPaths) > 1 {
-		fmt.Printf("[Worker %d] 开始合并%d个音频文件\n", workerID, len(audioPaths))
+		log.Printf("[Worker %d] 开始合并%d个音频文件", workerID, len(audioPaths))
 
 		// 生成合并后的文件名
 		timestamp := time.Now().Format("20060102_150405")
@@ -176,7 +177,7 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 		fullMergedPath := filepath.Join("uploads", mergedPath)
 
 		if err := s.mergeAudioFiles(audioPaths, fullMergedPath); err != nil {
-			fmt.Printf("[Worker %d] 音频合并失败: 错误=%v\n", workerID, err)
+			log.Printf("[Worker %d] 音频合并失败: 错误=%v", workerID, err)
 			// 清理已生成的音频文件
 			for _, path := range audioPaths {
 				os.Remove(filepath.Join("uploads", path))
@@ -195,12 +196,12 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 
 	// 更新数据库中的播客信息
 	if err := s.podcastService.UpdatePodcastAudio(task.NoteID, task.Voice, finalAudioPath); err != nil {
-		fmt.Printf("[Worker %d] 更新播客信息失败: 笔记ID=%d, 错误=%v\n",
+		log.Printf("[Worker %d] 更新播客信息失败: 笔记ID=%d, 错误=%v",
 			workerID, task.NoteID, err)
 		return
 	}
 
-	fmt.Printf("[Worker %d] 播客生成成功: 笔记ID=%d, 路径=%s\n",
+	log.Printf("[Worker %d] 播客生成成功: 笔记ID=%d, 路径=%s",
 		workerID, task.NoteID, finalAudioPath)
 }
 
@@ -213,10 +214,10 @@ func (s *TTSService) QueuePodcastGeneration(noteID, userID uint, text, voice str
 		Voice:  voice,
 		Text:   text,
 	}:
-		fmt.Printf("播客生成任务已加入队列: 笔记ID=%d, 音色=%s\n", noteID, voice)
+		log.Printf("播客生成任务已加入队列: 笔记ID=%d, 音色=%s", noteID, voice)
 	default:
 		// 队列已满，记录警告
-		fmt.Printf("警告: 播客生成队列已满，任务被丢弃: 笔记ID=%d\n", noteID)
+		log.Printf("警告: 播客生成队列已满，任务被丢弃: 笔记ID=%d", noteID)
 	}
 }
 
@@ -224,7 +225,7 @@ func (s *TTSService) QueuePodcastGeneration(noteID, userID uint, text, voice str
 func (s *TTSService) Stop() {
 	close(s.stopChan)
 	s.workerWg.Wait()
-	fmt.Println("TTS服务已停止")
+	log.Println("TTS服务已停止")
 }
 
 // 获取可用的音色列表
@@ -514,8 +515,8 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 		listContent += fmt.Sprintf("file '%s'\n", fullPath)
 	}
 
-	fmt.Printf("音频列表文件内容:\n%s\n", listContent)
-	fmt.Printf("输出路径: %s\n", outputPath)
+	log.Printf("音频列表文件内容:\n%s", listContent)
+	log.Printf("输出路径: %s", outputPath)
 
 	if err := os.WriteFile(listFile, []byte(listContent), 0644); err != nil {
 		return fmt.Errorf("创建音频列表文件失败: %v", err)
@@ -539,13 +540,13 @@ func (s *TTSService) mergeAudioFiles(audioPaths []string, outputPath string) err
 		"-y", // 覆盖输出文件
 		outputPath)
 
-	fmt.Printf("执行FFmpeg命令: %s\n", strings.Join(cmd.Args, " "))
+	log.Printf("执行FFmpeg命令: %s", strings.Join(cmd.Args, " "))
 
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("合并音频文件失败: %v, 输出: %s", err, string(output))
 	}
 
-	fmt.Printf("FFmpeg命令执行成功\n")
+	log.Printf("FFmpeg命令执行成功")
 
 	return nil
 }
