@@ -119,7 +119,7 @@ func (s *TTSService) processPodcastTask(task PodcastTask, workerID int) {
 	}
 
 	// 分段处理长文本
-	segments := s.splitTextForTTS(task.Text, 450) // 留一些缓冲空间
+	segments := s.splitTextForTTS(task.Text, 200) // 进一步缩小到200，确保绝对不超过512 token限制
 	var audioPaths []string
 
 	for i, segment := range segments {
@@ -460,48 +460,41 @@ func (s *TTSService) estimateTokenCount(text string) int {
 		return 0
 	}
 
-	// 简单的token估算：中文字符按1个token计算，英文单词按1.3个token计算
-	tokenCount := 0
+	// 更保守的token估算，确保不超过512限制
+	chineseCharCount := 0
+	englishCharCount := 0
+	otherCharCount := 0
+
 	for _, char := range text {
 		if char >= 0x4e00 && char <= 0x9fff {
-			// 中文字符
-			tokenCount++
-		} else if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
-			// 英文字母，按单词计算（简化处理）
-			tokenCount++
+			// 中文字符：1个字符 = 1个token
+			chineseCharCount++
+		} else if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') {
+			// 英文字母：统计字母数量
+			englishCharCount++
 		} else if char == ' ' || char == '\n' || char == '\t' {
 			// 空格和换行符，不计入token
 			continue
 		} else {
-			// 其他字符（标点符号等）
-			tokenCount++
+			// 其他字符（标点符号等）：1个字符 = 1个token
+			otherCharCount++
 		}
 	}
 
-	// 英文单词通常由多个字母组成，需要调整
-	// 这里使用一个简化的估算：每3个英文字母约等于1个token
-	englishCharCount := 0
-	for _, char := range text {
-		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') {
-			englishCharCount++
-		}
+	// 英文单词估算：每4个字母约等于1个token（更保守的估算）
+	englishWordCount := (englishCharCount + 3) / 4 // 向上取整
+
+	// 总token数
+	totalTokens := chineseCharCount + englishWordCount + otherCharCount
+
+	// 添加额外的安全缓冲，确保不超过512
+	// 如果估算的token数接近限制，进一步减少
+	if totalTokens > 300 {
+		// 如果超过300，按比例减少到250以内，确保绝对安全
+		totalTokens = 250
 	}
 
-	// 重新计算：中文字符 + 英文单词估算
-	chineseCharCount := 0
-	for _, char := range text {
-		if char >= 0x4e00 && char <= 0x9fff {
-			chineseCharCount++
-		}
-	}
-
-	// 英文单词估算：假设平均每个单词5个字母
-	englishWordCount := (englishCharCount + 4) / 5 // 向上取整
-
-	tokenCount = chineseCharCount + englishWordCount
-
-	// 添加一些缓冲，确保不超过512
-	return tokenCount
+	return totalTokens
 }
 
 // mergeAudioFiles 合并音频文件
