@@ -70,6 +70,13 @@ var Config = struct {
 			} `mapstructure:"voices"`
 		} `mapstructure:"aliyun"`
 	} `mapstructure:"tts"`
+
+	OSS struct {
+		Endpoint        string `mapstructure:"endpoint"`
+		AccessKeyID     string `mapstructure:"access_key_id"`
+		AccessKeySecret string `mapstructure:"access_key_secret"`
+		BucketName      string `mapstructure:"bucket_name"`
+	} `mapstructure:"oss"`
 }{}
 
 func InitConfig() {
